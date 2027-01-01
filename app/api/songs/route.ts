@@ -1,3 +1,4 @@
+import { auth } from "@clerk/nextjs/server";
 import { tasks } from "@trigger.dev/sdk";
 import type { createSong } from "@/src/trigger/create-song";
 import { isSongRequest } from "@/lib/music";
@@ -7,6 +8,9 @@ function failure(error: string, status: number) {
 }
 
 export async function POST(request: Request) {
+  const { userId } = await auth();
+  if (!userId) return failure("Sign in to create a song.", 401);
+
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return failure("Send a JSON song description.", 415);
   const body = await request.json().catch(() => null);

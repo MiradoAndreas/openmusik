@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.15.3",
     "@fontsource-variable/inter": "^6.0.3",
     "@tailwindcss/postcss": "^4.3.5",
     "@trigger.dev/react-hooks": "^4.9.10",

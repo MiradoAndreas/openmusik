@@ -1,4 +1,5 @@
 "use client";
+import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -72,6 +73,19 @@ export function Navigation() {
           </Link>
         ))}
       </section>
+      <div className="sidebar-account flex flex-wrap items-center justify-center gap-2 py-3 text-xs max-[1100px]:text-[11px]">
+        <Show when="signed-out">
+          <SignInButton mode="modal">
+            <button className="cursor-pointer whitespace-nowrap hover:underline">Sign in</button>
+          </SignInButton>
+          <SignUpButton mode="modal">
+            <button className="cursor-pointer rounded-full bg-white px-2 py-1.5 text-black max-[700px]:hidden">Sign up</button>
+          </SignUpButton>
+        </Show>
+        <Show when="signed-in">
+          <UserButton />
+        </Show>
+      </div>
     </aside>
   );
 }

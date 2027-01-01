@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useState, useRef, type FormEvent } from "react";
+import { useAuth, useClerk } from "@clerk/nextjs";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffectEvent, useEffect, useState, useRef, type FormEvent } from "react";
 import {
   ArrowUpRight,
   Download,
@@ -14,7 +16,7 @@ import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { Input } from "./ui/input";
 import { Art } from "./shared";
-import { durations, promptLimit } from "@/lib/music";
+import { durations, isSongRequest, promptLimit } from "@/lib/music";
 
 const sounds = [
   [
@@ -38,6 +40,60 @@ const sounds = [
     "Hazy dream pop with shimmering guitars, slow drums and layers of soft analog synths.",
   ],
 ];
+
+const pendingKey = "openmusik.pendingSong";
+type Draft = {
+  prompt: string;
+  lyrics: string;
+  title: string;
+  instrumental: boolean;
+  useLyrics: boolean;
+  seconds: number;
+};
+
+function isDraft(value: unknown): value is Draft {
+  return isSongRequest(value) &&
+    "lyrics" in value && typeof value.lyrics === "string" &&
+    "title" in value && typeof value.title === "string" &&
+    "useLyrics" in value && typeof value.useLyrics === "boolean";
+}
+
+function description(draft: Draft) {
+  return draft.prompt.trim() + (draft.useLyrics && !draft.instrumental
+    ? "\nSing these lyrics:\n" + draft.lyrics.trim()
+    : "");
+}
+
+function ResumeSong({ onResume }: { onResume: (draft: Draft) => void }) {
+  const id = useSearchParams().get("resumeSong");
+  const resume = useEffectEvent(onResume);
+  useEffect(() => {
+    if (!id) return;
+    // Defer consumption until after React's development mount/cleanup cycle.
+    const timer = window.setTimeout(() => {
+      const url = new URL(location.href);
+      if (url.searchParams.get("resumeSong") !== id) return;
+      url.searchParams.delete("resumeSong");
+      history.replaceState(null, "", url);
+      let pending;
+      try {
+        pending = JSON.parse(sessionStorage.getItem(pendingKey) || "null");
+        if (pending?.id !== id) return;
+        sessionStorage.removeItem(pendingKey);
+      } catch {
+        return;
+      }
+      const { draft, expires } = pending;
+      if (
+        expires > Date.now() &&
+        isDraft(draft) &&
+        description(draft).length <= promptLimit
+      ) resume(draft);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [id]);
+  return null;
+}
 
 type SongRun = { id: string; publicAccessToken: string; name: string };
 
@@ -78,6 +134,8 @@ function SongProgress({
 }
 
 export function SongCreator({ custom = false }: { custom?: boolean }) {
+  const { isLoaded, isSignedIn } = useAuth();
+  const clerk = useClerk();
   const [prompt, setPrompt] = useState("");
   const [lyrics, setLyrics] = useState("");
   const [title, setTitle] = useState("");
@@ -99,17 +157,51 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
     [],
   );
   const withLyrics = useLyrics && !instrumental;
-  const text =
-    prompt.trim() +
-    (withLyrics ? "\nSing these lyrics:\n" + lyrics.trim() : "");
+  const draft = { prompt, lyrics, title, instrumental, useLyrics, seconds };
+  const text = description(draft);
   const cost = Number((seconds * 0.0025).toFixed(4));
   function inspire(value: string) {
     setPrompt(value);
     editor.current?.focus();
   }
-  async function generate(event: FormEvent) {
+  function generate(event: FormEvent) {
     event.preventDefault();
+    if (request.current || !isLoaded) return;
+    if (!isSignedIn) {
+      const url = new URL(location.href);
+      try {
+        const id = crypto.randomUUID();
+        sessionStorage.setItem(pendingKey, JSON.stringify({
+          id, draft, expires: Date.now() + 15 * 60_000,
+        }));
+        url.searchParams.set("resumeSong", id);
+      } catch {
+        setError("Draft storage unavailable. Click Create again after signing in.");
+        clerk.openSignIn();
+        return;
+      }
+      clerk.openSignIn({
+        forceRedirectUrl: url.href,
+        signUpForceRedirectUrl: url.href,
+      });
+      return;
+    }
+    void start(draft);
+  }
+
+  function resume(draft: Draft) {
     if (request.current) return;
+    setPrompt(draft.prompt);
+    setLyrics(draft.lyrics);
+    setTitle(draft.title);
+    setInstrumental(draft.instrumental);
+    setUseLyrics(draft.useLyrics);
+    setSeconds(draft.seconds);
+    void start(draft);
+  }
+
+  async function start(draft: Draft) {
+    const { prompt, seconds, instrumental, title } = draft;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -119,7 +211,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ prompt: text, seconds, instrumental }),
+        body: JSON.stringify({ prompt: description(draft), seconds, instrumental }),
       });
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -154,6 +246,11 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
   }
   return (
     <section className="wide creator">
+      {isSignedIn && (
+        <Suspense fallback={null}>
+          <ResumeSong onResume={resume} />
+        </Suspense>
+      )}
       <header>
         <h1>Start a song</h1>
         <small>Eleven Music v2.5</small>
@@ -245,6 +342,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
             <Button
               type="submit"
               disabled={
+                !isLoaded ||
                 busy ||
                 !prompt.trim() ||
                 text.length > promptLimit ||
