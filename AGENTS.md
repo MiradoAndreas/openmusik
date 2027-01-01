@@ -33,3 +33,9 @@ For broad or vague requests, choose the matching blocks below and load their ski
 - Deployment, Postgres, object storage (buckets), and other services — Railway
 - Durable execution, background jobs, and agent sessions — Trigger.dev
 - AI tooling and model providers — AI SDK (via AI Gateway)
+
+## UI and test data
+
+For every UI addition or change, first find a Suno reference in Mobbin, then design the screen in pen.dev in OpenMusik.pen, then implement it with shadcn. Never code UI before the design. Map changes to both references in the PR.
+
+All current data is test data. Run required database migrations without asking. Backwards compatibility is unnecessary.

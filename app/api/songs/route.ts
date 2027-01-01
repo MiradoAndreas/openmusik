@@ -1,3 +1,5 @@
+import { teamCredits } from "@/lib/team";
+import { price } from "@/lib/music";
 import { listSongs } from "@/lib/song-db";
 import { auth } from "@clerk/nextjs/server";
 import { tasks } from "@trigger.dev/sdk";
@@ -9,10 +11,11 @@ function failure(error: string, status: number) {
 }
 
 export async function GET() {
-  const { userId } = await auth();
+  const { userId, orgId } = await auth();
   if (!userId) return failure("Sign in to view songs.", 401);
+  if (!orgId) return failure("Choose an organization.", 403);
   try {
-    return Response.json(await listSongs(userId), {
+    return Response.json(await listSongs(orgId), {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch {
@@ -21,8 +24,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const { userId } = await auth();
+  const { userId, orgId } = await auth();
   if (!userId) return failure("Sign in to create a song.", 401);
+  if (!orgId) return failure("Choose an organization.", 403);
 
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return failure("Send a JSON song description.", 415);
@@ -34,12 +38,23 @@ export async function POST(request: Request) {
     );
 
   try {
+    const credits = await teamCredits(orgId);
+    if (credits === null || credits < price(body.seconds, body.pair))
+      return failure(
+        "A Team plan with sufficient credits is required. See Billing.",
+        402,
+      );
     const { id, publicAccessToken } = await tasks.trigger<typeof createSong>(
       "create-song",
       {
-        userId,
-        name: ("title" in body && typeof body.title === "string" && body.title.trim().slice(0, 200))
-          || body.prompt.trim().split("\n")[0].slice(0, 52),
+        orgId,
+        pair: body.pair,
+        edit: body.edit,
+        name:
+          ("title" in body &&
+            typeof body.title === "string" &&
+            body.title.trim().slice(0, 200)) ||
+          body.prompt.trim().split("\n")[0].slice(0, 52),
         prompt: body.prompt.trim(),
         seconds: body.seconds,
         instrumental: body.instrumental,
