@@ -1,4 +1,6 @@
 "use client";
+import { ScrollArea } from "./ui/scroll-area";
+
 import { DurationSelect } from "./music-select";
 import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useState, useRef, useEffect } from "react";
@@ -388,21 +390,23 @@ export function Studio({
           </small>
         ))}
       </div>
-      <div className="flex overflow-auto gap-1">
-        {sections.map((name, i) => (
-          <Button
-            key={i}
-            variant="secondary"
-            onClick={() => {
-              mode(false);
-              start(Math.floor((song.seconds * i) / sections.length));
-              end(Math.floor((song.seconds * (i + 1)) / sections.length));
-            }}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
+      <ScrollArea orientation="horizontal">
+        <div className="flex gap-1 pb-2">
+          {sections.map((name, i) => (
+            <Button
+              key={i}
+              variant="secondary"
+              onClick={() => {
+                mode(false);
+                start(Math.floor((song.seconds * i) / sections.length));
+                end(Math.floor((song.seconds * (i + 1)) / sections.length));
+              }}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      </ScrollArea>
       {archive && <Mixer key={archive.size} archive={archive} />}
       {labels.length > 0 && (
         <small>

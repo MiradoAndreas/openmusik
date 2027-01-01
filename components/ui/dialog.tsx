@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { ScrollArea } from "./scroll-area"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
@@ -66,7 +67,7 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <ScrollArea className="dialog-scroll"><div className="dialog-body">{children}</div></ScrollArea>
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
             <Button

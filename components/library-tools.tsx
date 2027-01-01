@@ -1,9 +1,13 @@
 "use client";
+import { flushSync } from "react-dom";
+import { ScrollArea } from "./ui/scroll-area";
+
 import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useAuth } from "@clerk/nextjs";
 import { Art } from "./shared";
 import {
   ListMusic,
+  Share2,
   Pause,
   Play,
   Repeat,
@@ -122,7 +126,15 @@ export function Share({
 }) {
   const [copied, set] = useState(false);
   return (
-    <ToolDialog title="Share" label="Share">
+    <ToolDialog
+      title="Share"
+      label={
+        <>
+          <Share2 />
+          Share
+        </>
+      }
+    >
       <div className="flex flex-wrap items-center gap-3 py-3">
         <SongCard song={song} subtitle="Studio" />
         <Choices
@@ -162,6 +174,13 @@ export function Share({
 export const RecentContext = createContext<(song?: SavedSong) => void>(
   () => {},
 );
+const PlaybackContext = createContext<{
+  toggleSong: (song: SavedSong) => void;
+  playingId?: string;
+}>({ toggleSong: () => {} });
+export function useSongPlayback() {
+  return useContext(PlaybackContext);
+}
 const QueueContext = createContext<(song: SavedSong) => void>(() => {});
 export function useEnqueue() {
   return useContext(QueueContext);
@@ -173,38 +192,48 @@ export function Playback({ children }: { children: React.ReactNode }) {
 function Player({ children }: { children: React.ReactNode }) {
   const [items, set] = useState<SavedSong[]>([]);
   const [recent, cache] = useState<SavedSong>();
-  return (
-    <QueueContext.Provider value={(song) => set((prev) => [...prev, song])}>
-      <RecentContext.Provider value={cache}>{children}</RecentContext.Provider>
-      <Queue
-        key={items.length ? "queue" : "preview"}
-        items={items.length ? items : recent ? [recent] : []}
-        set={set}
-        preview={!items.length}
-      />
-    </QueueContext.Provider>
-  );
-}
-function Queue({
-  preview,
-  items,
-  set,
-}: {
-  preview: boolean;
-  items: SavedSong[];
-  set: (songs: SavedSong[]) => void;
-}) {
+  const preview = !items.length;
+  const tracks = preview && recent ? [recent] : items;
+  const [error, report] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
   // At the end, wait at the next slot but keep the last song available for replay.
   const [cursor, choose] = useState(0);
-  const index = Math.min(cursor, items.length - 1);
+  const index = Math.min(cursor, tracks.length - 1);
   const [playing, play] = useState(false);
   const [open, show] = useState(false);
   const [repeat, loop] = useState(false);
   const [shuffle, random] = useState(false);
   const [position, seek] = useState(0);
   const [volume, adjust] = useState(1);
-  const current = items[index];
+  const current = tracks[index];
+  function startAudio() {
+    const element = audio.current;
+    if (!element) return;
+    report(false);
+    void element.play().catch((error) => {
+      if (audio.current === element && error.name !== "AbortError")
+        report(true);
+    });
+  }
+  function toggleSong(song: SavedSong) {
+    if (current?.id === song.id && playing) {
+      audio.current?.pause();
+      return;
+    }
+    if (preview || current?.id !== song.id) {
+      // Commit the new source before play() while the click still grants playback.
+      flushSync(() => {
+        const before = items.slice(0, index + 1);
+        const after = items.slice(index + 1);
+        const queued = after.findIndex((item) => item.id === song.id);
+        if (queued >= 0) after.splice(queued, 1);
+        set([...before, song, ...after]);
+        choose(before.length);
+        play(false);
+      });
+    }
+    startAudio();
+  }
   const clock = (n: number) =>
     Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
   function next() {
@@ -213,148 +242,173 @@ function Queue({
         (index + 1 + Math.floor(Math.random() * (items.length - 1))) %
           items.length,
       );
-    else if (index + 1 < items.length) choose(index + 1);
+    else if (index + 1 < tracks.length) choose(index + 1);
     else if (audio.current) {
-      choose(items.length);
+      choose(tracks.length);
       play(false);
       audio.current.pause();
       audio.current.currentTime = 0;
     }
   }
-  if (!current) return null;
   return (
-    <footer className="min-h-[84px]">
-      <div className="row min-w-0">
-        <Art id={index % 7} />
-        <div className="truncate">
-          <b>{current.name}</b>
-          <small className="block truncate">{current.prompt}</small>
-        </div>
-      </div>
-      <section>
-        <audio
-          key={index + current.id}
-          ref={audio}
-          preload="none"
-          autoPlay={!preview}
-          loop={repeat}
-          src={"/api/songs/" + current.id}
-          onLoadedMetadata={(e) => {
-            e.currentTarget.volume = volume;
-            seek(0);
-          }}
-          onPlay={() => {
-            choose(index);
-            play(true);
-          }}
-          onPause={() => play(false)}
-          onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
-          onEnded={next}
-        />
-        <div className="row justify-center">
-          <button
-            aria-label="Shuffle"
-            aria-pressed={shuffle}
-            onClick={() => random(!shuffle)}
-          >
-            <Shuffle />
-          </button>
-          <button
-            aria-label="Previous"
-            onClick={() => {
-              if (index) choose(index - 1);
-              else if (audio.current) audio.current.currentTime = 0;
-            }}
-          >
-            <SkipBack />
-          </button>
-          <button
-            className="pause"
-            aria-label={playing ? "Pause" : "Play"}
-            onClick={() => {
-              if (playing) audio.current?.pause();
-              else void audio.current?.play();
-            }}
-          >
-            {playing ? <Pause /> : <Play />}
-          </button>
-          <button aria-label="Next" onClick={next}>
-            <SkipForward />
-          </button>
-          <button
-            aria-label="Repeat"
-            aria-pressed={repeat}
-            onClick={() => loop(!repeat)}
-          >
-            <Repeat />
-          </button>
-        </div>
-        <div className="row">
-          <small>{clock(position)}</small>
-          <input
-            type="range"
-            aria-label="Seek"
-            className="grow"
-            max={current.seconds}
-            value={position}
-            onChange={(e) => {
-              if (audio.current) audio.current.currentTime = +e.target.value;
-            }}
-          />
-          <small>{clock(current.seconds)}</small>
-        </div>
-      </section>
-      <div className="row justify-end">
-        <Volume2 />
-        <input
-          aria-label="Volume"
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={volume}
-          onChange={(e) => {
-            adjust(+e.target.value);
-            if (audio.current) audio.current.volume = +e.target.value;
-          }}
-        />
-        <button aria-label="Play queue" onClick={() => show(!open)}>
-          <ListMusic />
-        </button>
-      </div>
-      {open && (
-        <section className="details queue-panel">
-          <header>
-            <h2>Play queue</h2>
-            <button aria-label="Close queue" onClick={() => show(false)}>
-              <X />
+    <QueueContext.Provider value={(song) => set((prev) => [...prev, song])}>
+      <PlaybackContext.Provider
+        value={{ toggleSong, playingId: playing ? current?.id : undefined }}
+      >
+        <RecentContext.Provider value={cache}>
+          {children}
+        </RecentContext.Provider>
+      </PlaybackContext.Provider>
+      {current && (
+        <footer className="min-h-[84px]">
+          <div className="row min-w-0">
+            <Art id={index % 7} />
+            <div className="truncate">
+              <b>{current.name}</b>
+              {error ? (
+                <small role="alert">Could not play this song. Try again.</small>
+              ) : (
+                <small className="block truncate">{current.prompt}</small>
+              )}
+            </div>
+          </div>
+          <section>
+            <audio
+              key={(preview ? "preview" : "queue") + index + current.id}
+              ref={audio}
+              preload="none"
+              autoPlay={!preview}
+              loop={repeat}
+              src={"/api/songs/" + current.id}
+              onLoadedMetadata={(e) => {
+                e.currentTarget.volume = volume;
+                seek(0);
+              }}
+              onError={() => report(true)}
+              onPlay={() => {
+                report(false);
+                choose(index);
+                play(true);
+              }}
+              onPause={() => play(false)}
+              onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
+              onEnded={next}
+            />
+            <div className="row justify-center">
+              <button
+                aria-label="Shuffle"
+                aria-pressed={shuffle}
+                onClick={() => random(!shuffle)}
+              >
+                <Shuffle />
+              </button>
+              <button
+                aria-label="Previous"
+                onClick={() => {
+                  if (index) choose(index - 1);
+                  else if (audio.current) audio.current.currentTime = 0;
+                }}
+              >
+                <SkipBack />
+              </button>
+              <button
+                className="pause"
+                aria-label={playing ? "Pause" : "Play"}
+                onClick={() => {
+                  if (playing) audio.current?.pause();
+                  else if (preview) toggleSong(current);
+                  else startAudio();
+                }}
+              >
+                {playing ? <Pause /> : <Play />}
+              </button>
+              <button aria-label="Next" onClick={next}>
+                <SkipForward />
+              </button>
+              <button
+                aria-label="Repeat"
+                aria-pressed={repeat}
+                onClick={() => loop(!repeat)}
+              >
+                <Repeat />
+              </button>
+            </div>
+            <div className="row">
+              <small>{clock(position)}</small>
+              <input
+                type="range"
+                aria-label="Seek"
+                className="grow"
+                max={current.seconds}
+                value={position}
+                onChange={(e) => {
+                  if (audio.current)
+                    audio.current.currentTime = +e.target.value;
+                }}
+              />
+              <small>{clock(current.seconds)}</small>
+            </div>
+          </section>
+          <div className="row justify-end">
+            <Volume2 />
+            <input
+              aria-label="Volume"
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={volume}
+              onChange={(e) => {
+                adjust(+e.target.value);
+                if (audio.current) audio.current.volume = +e.target.value;
+              }}
+            />
+            <button aria-label="Play queue" onClick={() => show(!open)}>
+              <ListMusic />
             </button>
-          </header>
-          <h3>Playing now</h3>
-          <SongCard song={current} subtitle="Playing" />
-          <header>
-            <h3>Up next</h3>
-            <Button
-              variant="ghost"
-              disabled={index + 1 === items.length}
-              onClick={() => set(items.slice(0, index + 1))}
-            >
-              Clear
-            </Button>
-          </header>
-          {items.slice(index + 1).map((song, i) => (
-            <button
-              className="row"
-              key={i}
-              onClick={() => choose(index + i + 1)}
-            >
-              <Art id={(index + i + 1) % 7} />
-              {song.name}
-              <small>{clock(song.seconds)}</small>
-            </button>
-          ))}
-        </section>
+          </div>
+          {open && (
+            <div className="queue-panel">
+              <ScrollArea className="h-full">
+                <section className="details">
+                  <header>
+                    <h2>Play queue</h2>
+                    <button
+                      aria-label="Close queue"
+                      onClick={() => show(false)}
+                    >
+                      <X />
+                    </button>
+                  </header>
+                  <h3>Playing now</h3>
+                  <SongCard song={current} subtitle="Playing" />
+                  <header>
+                    <h3>Up next</h3>
+                    <Button
+                      variant="ghost"
+                      disabled={index + 1 === tracks.length}
+                      onClick={() => set(items.slice(0, index + 1))}
+                    >
+                      Clear
+                    </Button>
+                  </header>
+                  {items.slice(index + 1).map((song, i) => (
+                    <button
+                      className="row"
+                      key={i}
+                      onClick={() => choose(index + i + 1)}
+                    >
+                      <Art id={(index + i + 1) % 7} />
+                      {song.name}
+                      <small>{clock(song.seconds)}</small>
+                    </button>
+                  ))}
+                </section>
+              </ScrollArea>
+            </div>
+          )}
+        </footer>
       )}
-    </footer>
+    </QueueContext.Provider>
   );
 }

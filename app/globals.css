@@ -153,14 +153,37 @@
   font-size: 14px;
   font-weight: 500;
 }
-main,
-aside,
-.composer,
-.songs,
-.details {
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #39393f transparent;
+main {
+  min-height: 0;
+}
+/* Radix uses a table for horizontal measurement. Vertical panels must shrink
+   to the grid column and pass its height through to the split layout. */
+[data-axis="vertical"] > [data-slot="scroll-area-viewport"] > div {
+  display: block !important;
+  height: 100%;
+}
+/* Let navigation measure its links, including the first link group's margin. */
+.sidebar-links[data-axis="vertical"]
+  > [data-slot="scroll-area-viewport"]
+  > div {
+  display: flow-root !important;
+  height: auto;
+}
+.navigation-scroll {
+  background: var(--rail);
+}
+.navigation-scroll aside {
+  min-height: 100%;
+}
+@media (width > 940px) {
+  .split > [data-slot="scroll-area"] :is(.composer, .songs) {
+    min-height: 100%;
+  }
+}
+@media (max-width: 940px) {
+  .split > [data-slot="scroll-area"] {
+    flex: none;
+  }
 }
 h1,
 h2,
@@ -261,14 +284,31 @@ aside {
     display: flex;
     flex-direction: column;
   }
-  aside > * {
-    flex-shrink: 0;
+  .navigation-scroll aside {
+    height: 100%;
+    min-height: 340px;
+    container-type: size;
+  }
+  .sidebar-links {
+    flex: 1;
+    margin-bottom: 12px;
+  }
+  @container (height < 730px) {
+    .logo {
+      height: 62px;
+    }
+    .sidebar-links nav {
+      margin-top: 4px;
+      gap: 4px;
+    }
+    .sidebar-links .recent {
+      margin-top: 20px;
+      gap: 6px;
+    }
   }
   .sidebar-account {
-    margin-top: auto;
-    position: sticky;
-    bottom: 0;
-    background: var(--rail);
+    flex: none;
+    margin-bottom: 12px;
   }
 }
 .logo {
@@ -312,7 +352,7 @@ nav a[aria-current] {
   color: var(--hot);
 }
 .recent {
-  margin-top: 54px;
+  margin-top: 24px;
 }
 .recent a {
   font-size: 13px;
@@ -602,7 +642,6 @@ footer > div [data-slot="slider-range"] {
 }
 .timeline {
   margin-top: 28px;
-  overflow: auto;
   background: #19191d;
   border-radius: 18px;
 }
@@ -710,8 +749,17 @@ meter::-webkit-meter-optimum-value {
 .overlay {
   max-width: min(556px, 94vw);
   max-height: 92dvh;
-  overflow: auto;
   border-radius: 24px;
+  padding: 0;
+  gap: 0;
+}
+.dialog-scroll,
+.dialog-scroll > [data-slot="scroll-area-viewport"] {
+  max-height: 92dvh;
+}
+.dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: 30px;
   gap: 26px;
   font-size: 15px;
@@ -725,7 +773,7 @@ meter::-webkit-meter-optimum-value {
 .overlay [data-slot="dialog-title"] {
   font-size: 23px;
 }
-.overlay > [data-slot="button"] {
+.dialog-body > [data-slot="button"] {
   justify-self: end;
 }
 .overlay [data-slot="radio-group"] label,
@@ -809,8 +857,8 @@ meter::-webkit-meter-optimum-value {
     grid-template-columns: repeat(2, 1fr);
     grid-auto-flow: row;
   }
-  footer > div:last-child > svg,
-  footer > div:last-child > [data-slot="slider"],
+  footer > div.row:not(:first-child) > svg,
+  footer > div.row:not(:first-child) > [data-slot="slider"],
   footer .liked {
     display: none;
   }
@@ -823,6 +871,9 @@ meter::-webkit-meter-optimum-value {
     display: flex;
     flex-direction: column;
   }
+  .navigation-scroll {
+    flex: none;
+  }
   aside {
     display: flex;
     align-items: center;
@@ -830,17 +881,23 @@ meter::-webkit-meter-optimum-value {
     flex: none;
   }
   .logo {
-    height: 64px;
+    height: 60px;
     padding: 0 6px;
   }
-  nav {
-    margin: 0;
-    display: flex;
-    flex: 1;
-    gap: 0;
+  .logo span {
+    gap: 1px;
   }
-  nav a {
-    flex: 1;
+  .logo i {
+    width: 3px;
+  }
+  .sidebar-links {
+    display: none;
+  }
+  .mobile-navigation {
+    min-width: 0;
+    height: 44px;
+    gap: 4px;
+    padding-inline: 8px;
   }
   main {
     flex: 1;
@@ -851,9 +908,9 @@ meter::-webkit-meter-optimum-value {
     display: flex;
     justify-content: space-between;
   }
-  footer section > .row:last-child,
-  footer section button:first-child,
-  footer section button:last-child,
+  footer > section > .row:last-child,
+  footer > section button:first-child,
+  footer > section button:last-child,
   .songs header .row > svg,
   .song .row:last-child > span,
   .search [data-slot="button"]:last-child {
@@ -876,7 +933,7 @@ meter::-webkit-meter-optimum-value {
   .songs,
   .details,
   .composer,
-  .overlay {
+  .dialog-body {
     padding: 18px 14px;
   }
   h1 {
@@ -981,22 +1038,10 @@ main {
 .recent {
   grid-template-columns: minmax(0, 1fr);
 }
-.sidebar-account {
-  overflow-x: auto;
-}
-@media (max-width: 700px) {
-  aside {
-    flex-wrap: wrap;
-  }
-  aside nav {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .sidebar-account {
-    display: flex;
-    align-items: center;
-    margin-left: auto;
-    max-width: 80%;
+
+@media (width > 700px) {
+  .mobile-navigation {
+    display: none;
   }
 }
 .home-status:empty {
@@ -1029,7 +1074,9 @@ main {
   inset: 0 0 84px auto;
   width: min(100%, clamp(350px, 28vw, 440px));
   z-index: 20;
-  display: flex;
+  background: var(--card);
+}
+.queue-panel .details {
   gap: 20px;
 }
 footer input[type="range"],
@@ -1053,7 +1100,7 @@ details button .cover {
   gap: 12px;
 }
 @media (max-width: 700px) {
-  footer > div:last-of-type > :not(button) {
+  footer > div.row:not(:first-child) > :not(button) {
     display: none;
   }
   footer > div:first-child {
@@ -1196,20 +1243,18 @@ details button .cover {
   accent-color: var(--hot);
   height: 6px;
 }
-.sidebar-account a {
-  font-size: 12px;
-}
+
 .overlay {
   grid-template-columns: minmax(0, 1fr);
   overflow-wrap: anywhere;
 }
-.overlay > *,
+.dialog-body > *,
 .overlay .row,
 .overlay header > * {
   min-width: 0;
   max-width: 100%;
 }
-.overlay[data-screen="Share"] > div > button {
+.overlay[data-screen="Share"] .dialog-body > div > button {
   margin-left: auto;
 }
 .stem-row input {
@@ -1218,15 +1263,266 @@ details button .cover {
 .studio-editor > header > .row {
   gap: 8px;
 }
+
+.sidebar-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 14px;
+  background: var(--background);
+  padding: 3px 0;
+}
+.sidebar-account > a,
+.account-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  height: 48px;
+  padding: 0 9px;
+  gap: 7px;
+  color: inherit;
+  font:
+    600 12px "Inter Variable",
+    sans-serif;
+  border-radius: 12px;
+}
+.sidebar-account > a[href="/billing"] {
+  color: #ff966e;
+}
+.credit-icon {
+  display: grid;
+  place-items: center;
+  background: #693a2a;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+.credit-icon svg.lucide {
+  width: 15px;
+}
+.sidebar-account > a > svg.lucide {
+  margin-left: auto;
+  width: 14px;
+}
+.account-menu
+  :is(.cl-rootBox, .cl-organizationSwitcherTrigger, .cl-userButtonTrigger) {
+  width: 100%;
+  min-width: 0;
+}
+.account-menu :is(.cl-organizationPreview, .cl-userButtonBox) {
+  min-width: 0;
+  gap: 7px;
+  flex: 1;
+}
+.account-menu .cl-userButtonBox {
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+}
+.account-menu :is(.cl-organizationPreviewAvatarBox, .cl-userButtonAvatarBox) {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.account-menu
+  :is(.cl-organizationPreviewMainIdentifier, .cl-userButtonOuterIdentifier) {
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.account-menu .cl-organizationPreviewTextContainer {
+  min-width: 0;
+  gap: 0;
+  padding: 0;
+}
+.account-menu .cl-userButtonTrigger:after {
+  content: "›";
+  font-size: 16px;
+}
+.account-menu button:hover {
+  background: var(--card);
+}
 @media (max-width: 1100px) {
-  .sidebar-account {
-    justify-items: center;
-    overflow: hidden;
+  .account-menu
+    :is(
+      .cl-organizationPreviewTextContainer,
+      .cl-userButtonOuterIdentifier,
+      .cl-organizationSwitcherTriggerIcon
+    ),
+  .account-menu .cl-userButtonTrigger:after,
+  .sidebar-account > a > svg.lucide {
+    display: none;
   }
-  .sidebar-account > * {
-    max-width: 100%;
+  .account-menu :is(button, .cl-userButtonBox, .cl-organizationPreview),
+  .sidebar-account > a {
+    justify-content: center;
   }
-  .sidebar-account a {
+  .sidebar-account > a {
+    flex-direction: column;
+    height: auto;
+    padding: 6px 3px;
+    gap: 3px;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
     text-align: center;
+  }
+  .credit-unit {
+    display: block;
+  }
+}
+@media (max-width: 700px) {
+  .sidebar-account {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    flex: none;
+    background: transparent;
+    padding: 0;
+  }
+  .account-menu button {
+    width: 44px;
+    height: 44px;
+  }
+  .sidebar-account > a[href="/billing"] {
+    background: #30211d;
+    border-radius: 999px;
+    height: 34px;
+    gap: 6px;
+    margin-right: 4px;
+  }
+  .credit-icon {
+    width: auto;
+    background: transparent;
+  }
+  .sidebar-account > a {
+    width: auto;
+    min-width: 0;
+    flex-shrink: 1;
+    flex-direction: row;
+    padding-inline: 9px;
+  }
+  .credit-unit {
+    display: none;
+  }
+}
+.song-inspector {
+  --panel-padding: clamp(14px, 2vw, 25px);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+}
+@media (width > 940px) {
+  .library {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .library .song-scroll {
+    flex: 1;
+  }
+}
+:is(.navigation-scroll, .sidebar-links, .song-scroll)
+  > [data-slot="scroll-area-scrollbar"] {
+  display: none;
+}
+.song-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: var(--panel-padding);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.song-art {
+  position: relative;
+}
+.song-art .cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.14;
+  border-radius: 16px;
+}
+.song-art .cover-play {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: white;
+  color: #121214;
+  box-shadow: 0 3px 14px #0006;
+}
+.song-art .cover-play:hover {
+  background: #eee;
+}
+.song-art > span {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #000b;
+}
+.song-inspector header {
+  align-items: flex-start;
+  gap: 10px;
+}
+.song-inspector h2 {
+  font-size: 23px;
+  letter-spacing: -0.5px;
+  text-wrap: pretty;
+}
+.song-inspector p {
+  line-height: 1.65;
+  font-size: 14px;
+}
+.song-inspector .song-tools {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.song-tools button:last-child {
+  margin-left: auto;
+}
+.song-inspector .workspace-picker {
+  border-block: 1px solid var(--border);
+  padding-block: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.workspace-picker button {
+  margin-left: auto;
+  color: var(--foreground);
+}
+.song-inspector .song-primary {
+  flex: none;
+  margin-inline: var(--panel-padding);
+  border-top: 1px solid var(--border);
+  padding-block: 16px;
+  flex-wrap: wrap;
+}
+.song-primary > :first-child {
+  flex: 1;
+}
+.song-primary > [data-slot="button"] {
+  height: 42px;
+}
+@container (max-width:300px) {
+  .song-tools [data-slot="button"] {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .workspace-picker > span {
+    display: none;
   }
 }

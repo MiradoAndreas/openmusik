@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Playback } from "@/components/library-tools";
 import { Navigation, TeamPicker } from "@/components/shell";
 export const metadata = {
@@ -14,10 +15,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <ClerkProvider>
           <div className="app-shell">
             <Playback>
-              <Navigation />
+              <ScrollArea className="navigation-scroll">
+                <Navigation />
+              </ScrollArea>
               <main>
-                <TeamPicker />
-                {children}
+                <ScrollArea className="h-full">
+                  <TeamPicker />
+                  {children}
+                </ScrollArea>
               </main>
             </Playback>
           </div>

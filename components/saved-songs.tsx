@@ -1,7 +1,35 @@
 "use client";
+import { ScrollArea } from "./ui/scroll-area";
+
 import { MusicSelect } from "./music-select";
-import { Workspaces, Share, useEnqueue } from "./library-tools";
-import { Heart, Download, Ellipsis, Search, Play } from "lucide-react";
+import {
+  Workspaces,
+  Share,
+  useEnqueue,
+  useSongPlayback,
+} from "./library-tools";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "./ui/dropdown-menu";
+import {
+  Heart,
+  Download,
+  Ellipsis,
+  Search,
+  Play,
+  Pause,
+  ListPlus,
+  Pencil,
+  Trash2,
+  Repeat,
+  SlidersHorizontal,
+  Folder,
+  Copy,
+} from "lucide-react";
 import { Art } from "./shared";
 import Link from "next/link";
 import { Studio } from "./studio";
@@ -46,6 +74,64 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   >([]);
   const [space, setSpace] = useState("");
   const enqueue = useEnqueue();
+  const { playingId, toggleSong } = useSongPlayback();
+  const [copied, setCopied] = useState("");
+  function playback(s: SavedSong, cover = false) {
+    const playing = playingId === s.id;
+    const Icon = playing ? Pause : Play;
+    return (
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cover ? "cover-play" : ""}
+        aria-label={(playing ? "Pause " : "Play ") + s.name}
+        onClick={() => {
+          if (library) openStudio(s.id);
+          toggleSong(s);
+        }}
+      >
+        <Icon fill={cover ? "currentColor" : "none"} />
+      </Button>
+    );
+  }
+  function actions(s: SavedSong) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={"More actions for " + s.name}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => enqueue(s)}>
+            <ListPlus />
+            Add to play queue
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              const name = window.prompt("Rename", s.name)?.trim();
+              if (name) void edit(s.id, { name });
+            }}
+          >
+            <Pencil />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => edit(s.id, { trashed: true })}
+          >
+            <Trash2 />
+            Move to trash
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
   const [studio, openStudio] = useState("");
   const [songs, setSongs] = useState<SavedSong[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -181,7 +267,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   if (workspace && !space) return tools;
   const list = (
     <section className={library ? "songs" : "min-w-0"}>
-      {workspace && <>{tools}</>}
+      {workspace && tools}
       {trash ? (
         <>
           <h1>Trash</h1>
@@ -189,7 +275,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
         </>
       ) : (
         <>
-          <header>
+          <header className={workspace ? "mt-6 sm:mt-10" : undefined}>
             <h2>{library ? "Library" : space || "My Workspace"}</h2>
             <MusicSelect
               label="Sort songs"
@@ -259,9 +345,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
                 {String(s.seconds % 60).padStart(2, "0")}
               </small>
               <div className="row">
-                <button aria-label="Play or enqueue" onClick={() => enqueue(s)}>
-                  <Play />
-                </button>
+                {playback(s)}
                 <button
                   aria-label="Like"
                   aria-pressed={s.favorite}
@@ -277,12 +361,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
                 >
                   <Download />
                 </a>
-                <button
-                  aria-label="More"
-                  onClick={() => openStudio(studio === s.id ? "" : s.id)}
-                >
-                  <Ellipsis />
-                </button>
+                {actions(s)}
               </div>
             </>
           )}
@@ -291,74 +370,113 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
       {loaded && !visible.length && <p className="py-6">No songs here yet.</p>}
     </section>
   );
-  const details = (s: SavedSong) => (
-    <section className="details" key={s.id}>
-      <Art id={visible.indexOf(s) % 7} />
-      <h2>{s.name}</h2>
-      <p className="whitespace-pre-wrap break-words">
-        {s.prompt.split("Sing these lyrics:")[0]}
-      </p>
-      <div className="row">
-        <Button asChild>
-          <Link href={"/studio?song=" + s.id}>Open in Studio</Link>
-        </Button>
-        <Share song={s} change={(change) => edit(s.id, change)} />
-      </div>
-      <div className="flex flex-wrap gap-3 items-center">
-        <MusicSelect
-          label="Move to workspace"
-          value={s.workspace}
-          onChange={(workspace) => edit(s.id, { workspace })}
-          options={spaces.map((w) => w.name)}
-        />
-        <Button variant="secondary" onClick={() => enqueue(s)}>
-          Add to play queue
-        </Button>
-      </div>
-      {s.prompt.includes("Sing these lyrics:") && (
-        <>
-          <h3>Lyrics</h3>
-          <p className="whitespace-pre-wrap">
-            {s.prompt.split("Sing these lyrics:")[1]}
-          </p>
-        </>
-      )}
-      <div className="flex gap-2 flex-wrap items-center">
-        <a href={"/api/songs/" + s.id} download={s.name + ".mp3"}>
-          MP3
-        </a>
-        <Button
-          variant="secondary"
-          onClick={() => edit(s.id, { favorite: !s.favorite })}
-        >
-          {s.favorite ? "Unfavorite" : "Favorite"}
-        </Button>
-        {reuse ? (
-          <Button variant="secondary" disabled={busy} onClick={() => reuse(s)}>
-            Reuse prompt
+  const details = (s: SavedSong) => {
+    const [description, lyrics] = s.prompt.split("Sing these lyrics:");
+    return (
+      <section className="details song-inspector" key={s.id}>
+        <ScrollArea className="song-scroll">
+          <div className="song-content">
+            <div className="song-art">
+              <Art id={visible.indexOf(s) % 7} />
+              {playback(s, true)}
+              <span>
+                {Math.floor(s.seconds / 60)}:
+                {String(s.seconds % 60).padStart(2, "0")}
+              </span>
+            </div>
+            <div>
+              <header>
+                <h2>{s.name}</h2>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={s.favorite ? "Unfavorite" : "Favorite"}
+                  aria-pressed={s.favorite}
+                  onClick={() => edit(s.id, { favorite: !s.favorite })}
+                >
+                  <Heart
+                    className={s.favorite ? "liked" : ""}
+                    fill={s.favorite ? "currentColor" : "none"}
+                  />
+                </Button>
+              </header>
+              <p className="mt-2 whitespace-pre-wrap">{description.trim()}</p>
+            </div>
+            <div className="row song-tools">
+              <Button asChild variant="ghost" size="sm">
+                <a href={"/api/songs/" + s.id} download={s.name + ".mp3"}>
+                  <Download />
+                  Download
+                </a>
+              </Button>
+              {reuse ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => reuse(s)}
+                >
+                  <Repeat />
+                  Reuse prompt
+                </Button>
+              ) : (
+                <Button asChild variant="ghost" size="sm">
+                  <Link href={"/create?reuse=" + s.id}>
+                    <Repeat />
+                    Reuse prompt
+                  </Link>
+                </Button>
+              )}
+              {actions(s)}
+            </div>
+            <div className="row workspace-picker">
+              <Folder />
+              <span>Workspace</span>
+              <MusicSelect
+                label="Move to workspace"
+                value={s.workspace}
+                onChange={(workspace) => edit(s.id, { workspace })}
+                options={spaces.map((w) => w.name)}
+              />
+            </div>
+            {lyrics && (
+              <div>
+                <header>
+                  <h3>Lyrics</h3>
+                  <Button
+                    aria-label="Copy lyrics"
+                    variant="ghost"
+                    size="sm"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(lyrics.trim());
+                      setCopied(s.id);
+                      setTimeout(() => setCopied(""), 2000);
+                    }}
+                  >
+                    {copied === s.id ? "Copied" : <Copy />}
+                  </Button>
+                </header>
+                <p className="whitespace-pre-wrap">{lyrics.trim()}</p>
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+        <div className="row song-primary">
+          <Button asChild>
+            <Link href={"/studio?song=" + s.id}>
+              <SlidersHorizontal />
+              Open in Studio
+            </Link>
           </Button>
-        ) : (
-          <a href={"/create?reuse=" + s.id}>Reuse prompt</a>
-        )}
-        <Button
-          variant="secondary"
-          onClick={() => {
-            const name = window.prompt("Rename", s.name)?.trim();
-            if (name) void edit(s.id, { name });
-          }}
-        >
-          Rename
-        </Button>
-        <Button variant="ghost" onClick={() => edit(s.id, { trashed: true })}>
-          Move to trash
-        </Button>
-      </div>
-    </section>
-  );
+          <Share song={s} change={(change) => edit(s.id, change)} />
+        </div>
+      </section>
+    );
+  };
   if (library)
     return (
       <div className="split library">
-        {list}
+        <ScrollArea>{list}</ScrollArea>
         {active && details(active)}
       </div>
     );
