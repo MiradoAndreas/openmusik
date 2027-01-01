@@ -110,10 +110,17 @@ export function Settings({ apply }: { apply: (text: string) => void }) {
   );
 }
 export function Lyrics({
+  writing,
+  write,
   lyrics,
   save,
   prompt,
 }: {
+  writing: boolean;
+  write: (
+    change: (text: string) => void,
+    report: (message: string) => void,
+  ) => Promise<void>;
   lyrics: string;
   save: (text: string) => void;
   prompt: string;
@@ -121,32 +128,13 @@ export function Lyrics({
   const { orgId, userId } = useAuth();
   const draftKey = "lyrics:" + orgId + ":" + userId;
   const [past, history] = useState<string[]>([]);
-  const [busy, set] = useState(false);
   const [message, report] = useState("");
   function change(text: string) {
     history([...past.slice(-29), lyrics]);
     save(text);
   }
-  async function write() {
-    set(true);
-    try {
-      const r = await fetch("/api/lyrics", {
-        method: "POST",
-        body: JSON.stringify({ prompt: prompt + "\n" + lyrics }),
-      });
-      if (!r.ok) throw Error();
-      const data = await r.json();
-      change(data.text);
-      report("Draft · " + data.cost + " credits");
-      window.dispatchEvent(new Event("songs-changed"));
-    } catch {
-      report("Could not write lyrics. Check your plan and credits.");
-    } finally {
-      set(false);
-    }
-  }
   return (
-    <fieldset disabled={busy} className="grid gap-3">
+    <fieldset disabled={writing} className="grid gap-3">
       <div className="lyrics">
         <Textarea
           required
@@ -175,10 +163,10 @@ export function Lyrics({
         <Button
           type="button"
           disabled={!prompt.trim() && !lyrics.trim()}
-          onClick={write}
+          onClick={() => write(change, report)}
         >
-          {busy ? "Writing…" : lyrics ? "Rewrite" : "Write with AI"} · up to 12
-          credits
+          {writing ? "Writing…" : lyrics ? "Rewrite" : "Write with AI"} · up to
+          12 credits
         </Button>
         {["Add section"].map((t) => (
           <Button

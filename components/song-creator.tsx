@@ -141,7 +141,38 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
   const clerk = useClerk();
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
-  const [lyrics, setLyrics] = useState("");
+  const [lyrics, updateLyrics] = useState("");
+  const [writing, setWriting] = useState(false);
+  const lyricsRevision = useRef(0);
+  function setLyrics(value: string) {
+    lyricsRevision.current++;
+    updateLyrics(value);
+  }
+  async function writeLyrics(
+    change: (text: string) => void,
+    report: (message: string) => void,
+  ) {
+    const revision = lyricsRevision.current;
+    setWriting(true);
+    try {
+      const r = await fetch("/api/lyrics", {
+        method: "POST",
+        body: JSON.stringify({ prompt: prompt + "\n" + lyrics }),
+      });
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      if (revision === lyricsRevision.current) {
+        change(data.text);
+        report("Draft · " + data.cost + " credits");
+      }
+      window.dispatchEvent(new Event("songs-changed"));
+    } catch {
+      report("Could not write lyrics. Check your plan and credits.");
+    } finally {
+      setWriting(false);
+    }
+  }
+
   const [title, setTitle] = useState("");
   const [instrumental, setInstrumental] = useState(false);
   const [useLyrics, setUseLyrics] = useState(custom);
@@ -334,7 +365,13 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
               <header>
                 <h3>Lyrics</h3>
                 <ToolDialog title="Lyrics editor" label="Expand">
-                  <Lyrics lyrics={lyrics} save={setLyrics} prompt={prompt} />
+                  <Lyrics
+                    writing={writing}
+                    write={writeLyrics}
+                    lyrics={lyrics}
+                    save={setLyrics}
+                    prompt={prompt}
+                  />
                 </ToolDialog>
               </header>
               <Textarea

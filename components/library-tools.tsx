@@ -195,7 +195,9 @@ function Queue({
   set: (songs: SavedSong[]) => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
-  const [index, choose] = useState(0);
+  // At the end, wait at the next slot but keep the last song available for replay.
+  const [cursor, choose] = useState(0);
+  const index = Math.min(cursor, items.length - 1);
   const [playing, play] = useState(false);
   const [open, show] = useState(false);
   const [repeat, loop] = useState(false);
@@ -213,6 +215,8 @@ function Queue({
       );
     else if (index + 1 < items.length) choose(index + 1);
     else if (audio.current) {
+      choose(items.length);
+      play(false);
       audio.current.pause();
       audio.current.currentTime = 0;
     }
@@ -239,7 +243,10 @@ function Queue({
             e.currentTarget.volume = volume;
             seek(0);
           }}
-          onPlay={() => play(true)}
+          onPlay={() => {
+            choose(index);
+            play(true);
+          }}
           onPause={() => play(false)}
           onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
           onEnded={next}
