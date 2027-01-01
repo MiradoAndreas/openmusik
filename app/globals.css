@@ -256,6 +256,21 @@ aside {
   background: var(--rail);
   padding: 0 10px;
 }
+@media (width > 700px) {
+  aside {
+    display: flex;
+    flex-direction: column;
+  }
+  aside > * {
+    flex-shrink: 0;
+  }
+  .sidebar-account {
+    margin-top: auto;
+    position: sticky;
+    bottom: 0;
+    background: var(--rail);
+  }
+}
 .logo {
   height: 80px;
   justify-content: center;
