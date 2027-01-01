@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SongCreator } from "./song-creator";
 
@@ -111,3 +117,39 @@ it.each([
   expect(sessionStorage.getItem(key)).toBe(remaining);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["keeps newer inline edits", "newer words", "newer words"],
+  ["accepts the draft without edits", null, "AI draft"],
+])(
+  "%s when a lyrics request finishes after closing the dialog",
+  async (_, edit, expected) => {
+    vi.useRealTimers();
+    let finish!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    );
+    render(<SongCreator custom />);
+    const inline = screen.getByLabelText("Lyrics");
+    fireEvent.change(screen.getByLabelText("Song description"), {
+      target: { value: "soft piano" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    fireEvent.click(screen.getByRole("button", { name: /Write with AI/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    if (edit) fireEvent.change(inline, { target: { value: edit } });
+    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    expect(
+      screen.getByRole("button", { name: /Writing/ }).matches(":disabled"),
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await act(async () => finish(Response.json({ text: "AI draft", cost: 1 })));
+    expect((inline as HTMLTextAreaElement).value).toBe(expected);
+  },
+);

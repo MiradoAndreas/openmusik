@@ -1,4 +1,7 @@
 "use client";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
+import { ToolDialog } from "./tool-dialog";
+import { NotebookPen } from "lucide-react";
 import { Settings, Lyrics, ImportAudio } from "./composer-tools";
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -121,17 +124,55 @@ function ResumeSong({ onResume }: { onResume: (draft: Draft) => void }) {
   return null;
 }
 
-export function SongCreator({ custom = false }: { custom?: boolean }) {
+export function SongCreator({
+  custom = false,
+  home = false,
+}: {
+  home?: boolean;
+  custom?: boolean;
+}) {
   const { userId, orgId } = useAuth();
-  return <Editor key={orgId ?? userId} custom={custom} />;
+  return <Editor key={orgId ?? userId} custom={custom} home={home} />;
 }
 
-function Editor({ custom }: { custom: boolean }) {
+function Editor({ custom, home }: { custom: boolean; home: boolean }) {
+  const [landing, setLanding] = useState(home);
   const { isLoaded, isSignedIn } = useAuth();
   const clerk = useClerk();
   const router = useRouter();
   const [prompt, setPrompt] = useState("");
-  const [lyrics, setLyrics] = useState("");
+  const [lyrics, updateLyrics] = useState("");
+  const [writing, setWriting] = useState(false);
+  const lyricsRevision = useRef(0);
+  function setLyrics(value: string) {
+    lyricsRevision.current++;
+    updateLyrics(value);
+  }
+  async function writeLyrics(
+    change: (text: string) => void,
+    report: (message: string) => void,
+  ) {
+    const revision = lyricsRevision.current;
+    setWriting(true);
+    try {
+      const r = await fetch("/api/lyrics", {
+        method: "POST",
+        body: JSON.stringify({ prompt: prompt + "\n" + lyrics }),
+      });
+      if (!r.ok) throw Error();
+      const data = await r.json();
+      if (revision === lyricsRevision.current) {
+        change(data.text);
+        report("Draft · " + data.cost + " credits");
+      }
+      window.dispatchEvent(new Event("songs-changed"));
+    } catch {
+      report("Could not write lyrics. Check your plan and credits.");
+    } finally {
+      setWriting(false);
+    }
+  }
+
   const [title, setTitle] = useState("");
   const [instrumental, setInstrumental] = useState(false);
   const [useLyrics, setUseLyrics] = useState(custom);
@@ -207,6 +248,7 @@ function Editor({ custom }: { custom: boolean }) {
     const { seconds, instrumental, title } = draft;
     const controller = new AbortController();
     request.current = controller;
+    setLanding(false);
     setBusy(true);
     setError("");
     try {
@@ -252,52 +294,102 @@ function Editor({ custom }: { custom: boolean }) {
     request.current?.abort();
     finish("Stopped waiting. The provider may still charge for this request.");
   }
+  const audio = (
+    <ImportAudio
+      done={(mode, id, description) => {
+        setLanding(false);
+        setPrompt(description);
+        window.dispatchEvent(new Event("songs-changed"));
+        if (mode === "Extend") router.push("/studio?extend=" + id);
+      }}
+    />
+  );
+  const submit = (
+    <Button
+      type="submit"
+      disabled={
+        !isLoaded ||
+        busy ||
+        !prompt.trim() ||
+        text.length > promptLimit ||
+        (withLyrics && !lyrics.trim())
+      }
+    >
+      {busy ? <LoaderCircle className="animate-spin" /> : <Music2 />}
+      {busy ? "Creating…" : "Create · " + cost + " credits"}
+    </Button>
+  );
   return (
-    <section className="wide creator">
+    <section className={landing ? "wide creator" : "split creator"}>
       {isSignedIn && (
         <Suspense fallback={null}>
           <ResumeSong onResume={resume} />
         </Suspense>
       )}
-      <header>
-        <h1>Start a song</h1>
-        <small>Eleven Music v2.5</small>
-      </header>
-      <form onSubmit={(event) => generate(event)}>
-        <fieldset disabled={busy} className="hero min-w-0">
-          <div className="flex gap-2">
-            {["Simple", "Custom"].map((name, i) => (
-              <Button
-                type="button"
-                variant={withLyrics === !!i ? "default" : "secondary"}
-                key={name}
-                onClick={() => {
-                  setUseLyrics(!!i);
-                  if (i) setInstrumental(false);
-                }}
-              >
-                {name}
-              </Button>
-            ))}
-          </div>
-          <h2>{withLyrics ? "Styles" : "What do you want to hear?"}</h2>
-          <div className="flex gap-2 flex-wrap">
-            {["Indie pop", "Synths", "Dreamy", "Airy vocals", "Nostalgic"].map(
-              (t) => (
-                <Button
-                  key={t}
-                  type="button"
-                  variant="secondary"
-                  onClick={() =>
-                    setPrompt([prompt, t].filter(Boolean).join(", "))
-                  }
-                >
-                  {t}
-                </Button>
-              ),
-            )}
-          </div>
+      {landing && (
+        <header>
+          <h1>Start a song</h1>
+          {audio}
+        </header>
+      )}
+      <form
+        className={landing ? undefined : "composer"}
+        onSubmit={(event) => generate(event)}
+      >
+        <fieldset
+          disabled={busy}
+          className={landing ? "hero min-w-0" : "grid gap-4 min-w-0"}
+        >
+          {!landing && (
+            <header>
+              <div className="modes">
+                {["Simple", "Custom"].map((name, i) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-current={withLyrics === !!i}
+                    onClick={() => {
+                      setUseLyrics(!!i);
+                      if (i) setInstrumental(false);
+                    }}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <small>Eleven Music</small>
+            </header>
+          )}
+          {withLyrics && !landing && (
+            <section>
+              <header>
+                <h3>Lyrics</h3>
+                <ToolDialog title="Lyrics editor" label="Expand">
+                  <Lyrics
+                    writing={writing}
+                    write={writeLyrics}
+                    lyrics={lyrics}
+                    save={setLyrics}
+                    prompt={prompt}
+                  />
+                </ToolDialog>
+              </header>
+              <Textarea
+                aria-label="Lyrics"
+                maxLength={2000}
+                placeholder="Enter original lyrics"
+                value={lyrics}
+                onChange={(e) => setLyrics(e.target.value)}
+              />
+            </section>
+          )}
+          {landing && <h2>What do you want to hear?</h2>}
           <div className="prompt">
+            {!landing && (
+              <h3 className="mb-3">
+                {withLyrics ? "Styles" : "Song Description"}
+              </h3>
+            )}
             <Textarea
               ref={editor}
               aria-label="Song description"
@@ -307,7 +399,7 @@ function Editor({ custom }: { custom: boolean }) {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
             />
-            <header>
+            <div className="row">
               <Button
                 type="button"
                 variant="secondary"
@@ -320,165 +412,229 @@ function Editor({ custom }: { custom: boolean }) {
               >
                 <Sparkles /> Inspire me
               </Button>
+              {landing ? (
+                <label>
+                  <Switch
+                    checked={instrumental}
+                    onCheckedChange={setInstrumental}
+                  />{" "}
+                  Instrumental
+                </label>
+              ) : (
+                <small>
+                  {text.length} / {promptLimit}
+                </small>
+              )}
+            </div>
+          </div>
+          {!landing && (
+            <section>
+              <header>
+                <h3>Inspiration</h3>
+              </header>
+              <div className="flex gap-2 flex-wrap">
+                {[
+                  "Indie pop",
+                  "Synths",
+                  "Dreamy",
+                  "Airy vocals",
+                  "Nostalgic",
+                ].map((t) => (
+                  <Button
+                    key={t}
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setPrompt([prompt, t].filter(Boolean).join(", "))
+                    }
+                  >
+                    {t}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
+          {landing ? (
+            <header>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setLanding(false);
+                  setInstrumental(false);
+                  setUseLyrics(true);
+                }}
+              >
+                <NotebookPen /> Custom lyrics
+              </Button>
+              {submit}
+            </header>
+          ) : (
+            <>
               <label>
+                Instrumental
                 <Switch
                   checked={instrumental}
                   onCheckedChange={setInstrumental}
-                />{" "}
-                Instrumental
+                />
               </label>
-            </header>
-          </div>
-          <header>
-            <label>
-              <Switch
-                checked={withLyrics}
-                disabled={instrumental || busy}
-                onCheckedChange={setUseLyrics}
-              />{" "}
-              Custom lyrics
-            </label>
-            <small
-              className={text.length > promptLimit ? "text-orange-300" : ""}
-            >
-              {text.length} / {promptLimit}
-            </small>
-          </header>
-          {withLyrics && (
-            <Lyrics lyrics={lyrics} save={setLyrics} prompt={prompt} />
-          )}
-          <Settings apply={configure} />
-          <ImportAudio
-            done={(mode, id, description) => {
-              setPrompt(description);
-              window.dispatchEvent(new Event("songs-changed"));
-              if (mode === "Extend") router.push("/library?extend=" + id);
-            }}
-          />
-          <div className="flex flex-wrap gap-3 items-center">
-            <Input
-              className="flex-1 min-w-40"
-              aria-label="Song title"
-              placeholder="Song title (optional)"
-              maxLength={80}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <label>
-              Duration
-              <select
-                className="rounded-lg bg-black/30 p-2"
-                value={seconds}
-                onChange={(e) => setSeconds(Number(e.target.value))}
-              >
-                {durations.map((d) => (
-                  <option key={d} value={d}>
-                    {d < 60 ? d + " sec" : d / 60 + " min"}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <Switch checked={pair} onCheckedChange={setPair} /> Two takes
-            </label>
-            <Button
-              type="submit"
-              disabled={
-                !isLoaded ||
-                busy ||
-                !prompt.trim() ||
-                text.length > promptLimit ||
-                (withLyrics && !lyrics.trim())
-              }
-            >
-              {busy ? <LoaderCircle className="animate-spin" /> : <Music2 />}
-              {busy ? "Creating…" : "Create · " + cost + " credits"}
-            </Button>
-          </div>
-        </fieldset>
-      </form>
-      {busy && (
-        <header role="status">
-          <span>
-            {job ? (
-              <SongProgress key={job.id} job={job} finish={finish} />
-            ) : (
-              "Submitting your song."
-            )}{" "}
-            Keep this page open.
-          </span>
-          {job && (
-            <Button
-              onClick={async () => {
-                const r = await fetch("/api/stop", {
-                  method: "POST",
-                  body: JSON.stringify({ id: job.id }),
-                });
-                setError(
-                  r.ok
-                    ? "Stopping after the current take."
-                    : "Could not stop generation.",
-                );
-              }}
-            >
-              Stop generation
-            </Button>
-          )}
-          <Button variant="secondary" onClick={stopWaiting}>
-            Stop waiting
-          </Button>
-        </header>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 text-orange-200">
-          {error}{" "}
-          {!busy && (
-            <>
-              <Button onClick={() => editor.current?.focus()}>
-                Edit prompt
-              </Button>
-              {isSignedIn && (
-                <Button
-                  disabled={!isSongRequest({ ...draft, prompt: text })}
-                  onClick={() => start(draft)}
-                >
-                  Try again
-                </Button>
-              )}
+              <div className="row">
+                {audio}
+                <Settings apply={configure} />
+              </div>
+              <div className="flex flex-wrap gap-3 items-center">
+                <Input
+                  className="flex-1 min-w-40"
+                  aria-label="Song title"
+                  placeholder="Song title (optional)"
+                  maxLength={80}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+                <label>
+                  Duration
+                  <select
+                    className="rounded-lg bg-black/30 p-2"
+                    value={seconds}
+                    onChange={(e) => setSeconds(Number(e.target.value))}
+                  >
+                    {durations.map((d) => (
+                      <option key={d} value={d}>
+                        {d < 60 ? d + " sec" : d / 60 + " min"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <Switch checked={pair} onCheckedChange={setPair} /> Two takes
+                </label>
+                {submit}
+              </div>
             </>
           )}
-        </p>
-      )}
-      <SavedSongs
-        latest={latest}
-        busy={busy}
-        reuse={(song) => {
-          setPrompt(song.prompt);
-          setLyrics("");
-          setUseLyrics(false);
-          configure("");
-          setSeconds(durations.find((d) => d >= song.seconds) ?? 180);
-          setInstrumental(song.instrumental);
-          editor.current?.focus();
-        }}
-      />
-      <h2>Start with a sound</h2>
-      <section className="sounds">
-        {sounds.map(([name, value], i) => (
-          <button
-            type="button"
-            disabled={busy}
-            key={name}
-            onClick={() => inspire(value)}
-          >
-            <Art id={i} />
-            <header>
-              {name}
-              <ArrowUpRight />
+        </fieldset>
+      </form>
+      <div className={landing ? "home-status" : "songs"}>
+        {busy && (
+          <>
+            {Array.from({ length: pair ? 2 : 1 }, (_, i) => (
+              <article className="song" key={i}>
+                <span className="pending">
+                  <Music2 />
+                </span>
+                <div className="min-w-0 grow">
+                  <b className="truncate block">{title || prompt}</b>
+                  <small>Generating version {i + 1}…</small>
+                </div>
+                <progress aria-label="Generating" className="w-1/3" />
+              </article>
+            ))}
+            <header className="my-4" role="status">
+              <span>
+                {job ? (
+                  <SongProgress key={job.id} job={job} finish={finish} />
+                ) : (
+                  "Submitting your song."
+                )}{" "}
+                Keep this page open.
+              </span>
+              {job && (
+                <Button
+                  onClick={async () => {
+                    const r = await fetch("/api/stop", {
+                      method: "POST",
+                      body: JSON.stringify({ id: job.id }),
+                    });
+                    setError(
+                      r.ok
+                        ? "Stopping after the current take."
+                        : "Could not stop generation.",
+                    );
+                  }}
+                >
+                  Stop generation
+                </Button>
+              )}
+              <Button variant="secondary" onClick={stopWaiting}>
+                Stop waiting
+              </Button>
             </header>
-          </button>
-        ))}
-      </section>
+          </>
+        )}
+        {error && busy && <p role="status">{error}</p>}
+        {error && !busy && (
+          <Dialog
+            open
+            onOpenChange={(v) => {
+              if (!v) setError("");
+            }}
+          >
+            <DialogContent className="overlay" aria-describedby={undefined}>
+              <DialogTitle>Generation interrupted</DialogTitle>
+              <p role="alert" className="grid gap-6">
+                {error}
+                {!busy && (
+                  <span className="row justify-end">
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setError("");
+                        editor.current?.focus();
+                      }}
+                    >
+                      Edit prompt
+                    </Button>
+                    {isSignedIn && (
+                      <Button
+                        disabled={!isSongRequest({ ...draft, prompt: text })}
+                        onClick={() => start(draft)}
+                      >
+                        Try again
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </p>
+            </DialogContent>
+          </Dialog>
+        )}
+        {!landing && (
+          <SavedSongs
+            latest={latest}
+            busy={busy}
+            reuse={(song) => {
+              setPrompt(song.prompt);
+              setLyrics("");
+              setUseLyrics(false);
+              configure("");
+              setSeconds(durations.find((d) => d >= song.seconds) ?? 180);
+              setInstrumental(song.instrumental);
+              editor.current?.focus();
+            }}
+          />
+        )}
+      </div>
+      {landing && (
+        <>
+          <h2>Start with a sound</h2>
+          <section className="sounds">
+            {sounds.map(([name, value], i) => (
+              <button
+                type="button"
+                disabled={busy}
+                key={name}
+                onClick={() => inspire(value)}
+              >
+                <Art id={i} />
+                <header>
+                  {name}
+                  <ArrowUpRight />
+                </header>
+              </button>
+            ))}
+          </section>
+        </>
+      )}
     </section>
   );
 }

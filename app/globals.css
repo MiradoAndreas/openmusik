@@ -145,10 +145,10 @@
   --radius: 0.85rem;
   color-scheme: dark;
 }
-body {
+.app-shell {
   display: grid;
   grid-template-columns: 182px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 84px;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100dvh;
   font-size: 14px;
   font-weight: 500;
@@ -769,7 +769,7 @@ meter::-webkit-meter-optimum-value {
   }
 }
 @media (max-width: 1100px) {
-  body {
+  .app-shell {
     grid-template-columns: 82px minmax(0, 1fr);
   }
   .logo strong,
@@ -819,7 +819,7 @@ meter::-webkit-meter-optimum-value {
   }
 }
 @media (max-width: 700px) {
-  body {
+  .app-shell {
     display: flex;
     flex-direction: column;
   }
@@ -952,17 +952,280 @@ meter::-webkit-meter-optimum-value {
   }
 }
 
-body:has(.creator) {
-  grid-template-rows: minmax(0, 1fr) 0;
+.creator header {
+  flex-wrap: wrap;
+  gap: 10px;
 }
-body:has(.creator) footer {display:none}
-.creator header {flex-wrap:wrap;gap:10px}
-.creator .sounds button {min-width:0;cursor:pointer}
-.creator .sounds button:hover {color:var(--hot)}
-@media(max-width:740px){
-.creator .sounds {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+.creator .sounds button {
+  min-width: 0;
+  cursor: pointer;
 }
-body,body:has(.creator){display:block;height:auto}
-body > main {overflow:visible}
-.wide {max-width:1100px}
-body > nav {display:flex;flex-wrap:wrap;margin:0;gap:12px}
+.creator .sounds button:hover {
+  color: var(--hot);
+}
+@media (max-width: 740px) {
+  .creator .sounds {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.play-queue {
+  grid-column: 1 / -1;
+}
+.recent,
+.recent a,
+main {
+  min-width: 0;
+}
+.recent {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sidebar-account {
+  overflow-x: auto;
+}
+@media (max-width: 700px) {
+  aside {
+    flex-wrap: wrap;
+  }
+  aside nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .sidebar-account {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    max-width: 80%;
+  }
+}
+.home-status:empty {
+  display: none;
+}
+.modes button {
+  flex: 1;
+  border-radius: 22px;
+  line-height: 36px;
+  font-weight: 700;
+}
+.composer .prompt {
+  background: var(--card);
+  padding: 16px;
+}
+.composer .prompt textarea {
+  height: 140px;
+  font-size: 14px;
+}
+.composer .prompt .row {
+  flex-wrap: wrap;
+}
+.composer button[type="submit"] {
+  width: 100%;
+  height: 52px;
+  background: linear-gradient(20deg, #ed478b, #ff5b47, #ffae48);
+}
+.queue-panel {
+  position: fixed;
+  inset: 0 0 84px auto;
+  width: min(100%, clamp(350px, 28vw, 440px));
+  z-index: 20;
+  display: flex;
+  gap: 20px;
+}
+footer input[type="range"],
+.overlay input[type="range"] {
+  accent-color: var(--hot);
+  min-width: 0;
+}
+footer button[aria-pressed="true"] {
+  color: var(--hot);
+}
+details button .cover {
+  width: 100%;
+  height: 180px;
+  margin-bottom: 14px;
+}
+.song button {
+  cursor: pointer;
+}
+.songs .song .row:last-child {
+  margin-left: auto;
+  gap: 12px;
+}
+@media (max-width: 700px) {
+  footer > div:last-of-type > :not(button) {
+    display: none;
+  }
+  footer > div:first-child {
+    max-width: 35%;
+  }
+  footer .row {
+    gap: 6px;
+  }
+}
+.stem-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 130px) auto auto 1fr;
+  gap: 8px;
+  align-items: center;
+  --track: #f78153;
+}
+.stem-row:nth-child(3) {
+  --track: #d274aa;
+}
+.stem-row:nth-child(4) {
+  --track: #9485fa;
+}
+.stem-row:nth-child(5) {
+  --track: #5baee9;
+}
+.stem-row:nth-child(6) {
+  --track: #46c8ae;
+}
+.stem-row:nth-child(7) {
+  --track: #eabb65;
+}
+.stem-wave {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--track) 20%, transparent);
+}
+.stem-wave i {
+  flex: 1;
+  min-height: 1px;
+  background: var(--track);
+}
+.studio-editor {
+  --track: var(--hot);
+}
+.studio-editor > header {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.studio-editor > header > div:first-child {
+  flex: 1;
+  min-width: 200px;
+}
+.studio-editor select[aria-label="Studio song"] {
+  font-size: 20px;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-editor > header > div:first-child small {
+  margin: -15px 0 0 80px;
+  display: block;
+}
+.studio-editor > header button:last-child,
+.spaces > header button {
+  background: var(--hot);
+  color: white;
+}
+.overlay {
+  --track: var(--hot);
+}
+.overlay header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.overlay header > .row {
+  flex: 1;
+}
+.overlay [data-slot="radio-group"] label {
+  cursor: pointer;
+}
+.spaces > header {
+  margin-bottom: 40px;
+}
+.spaces .cover {
+  width: 100%;
+  height: 180px;
+  margin-bottom: 14px;
+}
+.workspace-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-row button:first-child {
+  justify-self: start;
+}
+.songs select,
+.composer select,
+.details select {
+  padding: 8px 14px;
+  border-radius: 24px;
+  background: var(--card);
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .workspace-row {
+    grid-template-columns: 1fr auto;
+  }
+  .workspace-row small {
+    display: none;
+  }
+}
+.overlay input[type="checkbox"] {
+  height: 16px;
+  width: 16px;
+  accent-color: var(--hot);
+}
+.overlay input[type="file"] {
+  height: auto;
+}
+.overlay .lyrics {
+  gap: 24px;
+}
+.overlay .lyrics textarea {
+  line-height: 1.7;
+}
+.composer .prompt .row {
+  justify-content: space-between;
+}
+.songs progress {
+  accent-color: var(--hot);
+  height: 6px;
+}
+.sidebar-account a {
+  font-size: 12px;
+}
+.overlay {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.overlay > *,
+.overlay .row,
+.overlay header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.overlay[data-screen="Share"] > div > button {
+  margin-left: auto;
+}
+.stem-row input {
+  accent-color: var(--track);
+}
+.studio-editor > header > .row {
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .sidebar-account {
+    justify-items: center;
+    overflow: hidden;
+  }
+  .sidebar-account > * {
+    max-width: 100%;
+  }
+  .sidebar-account a {
+    text-align: center;
+  }
+}

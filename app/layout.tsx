@@ -2,7 +2,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
 import { Playback } from "@/components/library-tools";
-import { Navigation } from "@/components/shell";
+import { Navigation, TeamPicker } from "@/components/shell";
 export const metadata = {
   title: "OpenMusik",
   description: "Create, arrange and organize songs.",
@@ -12,10 +12,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="en" className="dark">
       <body>
         <ClerkProvider>
-          <Navigation />
-          <Playback>
-            <main>{children}</main>
-          </Playback>
+          <div className="app-shell">
+            <Playback>
+              <Navigation />
+              <main>
+                <TeamPicker />
+                {children}
+              </main>
+            </Playback>
+          </div>
         </ClerkProvider>
       </body>
     </html>

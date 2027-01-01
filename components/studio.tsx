@@ -1,4 +1,5 @@
 "use client";
+import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useState, useRef, useEffect } from "react";
 import { unzipSync } from "fflate";
 import { Button } from "./ui/button";
@@ -15,6 +16,52 @@ function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+function StemWave({ url }: { url: string }) {
+  const [bars, setBars] = useState<number[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function decode() {
+      const data = await (
+        await fetch(url, { signal: controller.signal })
+      ).arrayBuffer();
+      const buffer = await new OfflineAudioContext(1, 1, 12000).decodeAudioData(
+        data,
+      );
+      if (controller.signal.aborted) return;
+      const channel = buffer.getChannelData(0);
+      const stride = Math.ceil(channel.length / 480);
+      setBars(
+        Array.from({ length: 480 }, (_, i) => {
+          let peak = 0;
+          for (
+            let j = i * stride;
+            j < Math.min(channel.length, (i + 1) * stride);
+            j += 8
+          )
+            peak = Math.max(peak, Math.abs(channel[j]));
+          return Math.sqrt(peak) * 100;
+        }),
+      );
+    }
+    decode().catch(() => {});
+    return () => controller.abort();
+  }, [url]);
+  return (
+    <div className="stem-wave" aria-hidden>
+      {bars.map((height, i) => (
+        <i key={i} style={{ height: height + "%" }} />
+      ))}
+    </div>
+  );
+}
+const trackOrder = [
+  "Lead vocal",
+  "Backing vocals",
+  "Drums",
+  "Bass",
+  "Guitar",
+  "Keys and synths",
+];
 type Track = { name: string; url: string; mute: boolean; solo: boolean };
 function Mixer({ archive }: { archive: Blob }) {
   const [tracks, set] = useState<Track[]>([]);
@@ -25,18 +72,22 @@ function Mixer({ archive }: { archive: Blob }) {
     archive.arrayBuffer().then((data) => {
       if (closed) return;
       set(
-        Object.entries(unzipSync(new Uint8Array(data))).map(([name, bytes]) => {
-          const url = URL.createObjectURL(
-            new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
-          );
-          urls.push(url);
-          return {
-            name: name.replace(".wav", ""),
-            url,
-            mute: false,
-            solo: false,
-          };
-        }),
+        Object.entries(unzipSync(new Uint8Array(data)))
+          .map(([name, bytes]) => {
+            const url = URL.createObjectURL(
+              new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
+            );
+            urls.push(url);
+            return {
+              name: name.replace(".wav", ""),
+              url,
+              mute: false,
+              solo: false,
+            };
+          })
+          .sort(
+            (a, b) => trackOrder.indexOf(a.name) - trackOrder.indexOf(b.name),
+          ),
       );
     });
     return () => {
@@ -67,10 +118,25 @@ function Mixer({ archive }: { archive: Blob }) {
         </Button>
       </div>
       {tracks.map((t, i) => (
-        <div key={t.url} className="flex gap-3 items-center">
-          <a className="flex-1" href={t.url} download={t.name + ".wav"}>
-            {t.name}
-          </a>
+        <div key={t.url} className="stem-row">
+          <div className="grid gap-2 min-w-0">
+            <a className="truncate" href={t.url} download={t.name + ".wav"}>
+              {t.name}
+            </a>
+            <input
+              type="range"
+              className="w-full min-w-0"
+              min={0}
+              max={1}
+              step={0.01}
+              defaultValue={1}
+              aria-label={t.name + " volume"}
+              onChange={(e) => {
+                const a = audio.current[i];
+                if (a) a.volume = Number(e.target.value);
+              }}
+            />
+          </div>
           <audio
             ref={(a) => {
               audio.current[i] = a;
@@ -82,15 +148,17 @@ function Mixer({ archive }: { archive: Blob }) {
           {(["mute", "solo"] as const).map((k) => (
             <Button
               key={k}
+              aria-label={k + " " + t.name}
               aria-pressed={t[k]}
               variant={t[k] ? "default" : "secondary"}
               onClick={() =>
                 set(tracks.map((x) => (x === t ? { ...x, [k]: !x[k] } : x)))
               }
             >
-              {k}
+              {k === "mute" ? "M" : "S"}
             </Button>
           ))}
+          <StemWave url={t.url} />
         </div>
       ))}
     </div>
@@ -100,10 +168,14 @@ function Mixer({ archive }: { archive: Blob }) {
 export function Studio({
   song,
   versions,
+  selector,
+  share,
   refresh,
 }: {
   song: SavedSong;
   versions: SavedSong[];
+  selector: React.ReactNode;
+  share: React.ReactNode;
   refresh: () => void;
 }) {
   const [from, start] = useState(0),
@@ -112,6 +184,9 @@ export function Studio({
       () => new URL(location.href).searchParams.get("extend") === song.id,
     ),
     [length, duration] = useState(15);
+  const [format, pickFormat] = useState("wav");
+  const [stems, pickStems] = useState("6");
+  const [editing, showEditor] = useState(false);
   const [prompt, describe] = useState("");
   const [archive, save] = useState<Blob>();
   const [job, setJob] = useState<SongRun>();
@@ -163,6 +238,7 @@ export function Studio({
     }
   }
   async function generate() {
+    showEditor(false);
     wait(true);
     report("");
     try {
@@ -187,17 +263,95 @@ export function Studio({
     }
   }
   return (
-    <fieldset
-      disabled={busy}
-      className="grid gap-4 rounded-xl bg-zinc-950 p-5 min-w-0"
-    >
+    <fieldset disabled={busy} className="studio-editor grid gap-4 min-w-0">
       <header>
-        <h2>Studio</h2>
-        <small>
-          {info && "Estimated " + info + " · "}
-          {song.seconds}s · {versions.length} versions
-        </small>
+        <div className="min-w-0">
+          {selector}
+          <small>
+            Studio / Version{" "}
+            {versions.length - versions.findIndex((v) => v.id === song.id)} ·
+            Saved
+          </small>
+        </div>
+        <div className="row flex-wrap">
+          {" "}
+          <ToolDialog title="Version history" label="History">
+            {versions.map((v, i) => (
+              <header key={v.id}>
+                <SongCard song={v} subtitle={"V" + (versions.length - i)} />
+                <audio
+                  controls
+                  preload="none"
+                  className="w-28"
+                  src={"/api/songs/" + v.id}
+                />
+                {v.id === song.id ? (
+                  "Current"
+                ) : (
+                  <Button
+                    disabled={busy}
+                    onClick={() => action("restore", v.id)}
+                  >
+                    Restore as copy
+                  </Button>
+                )}
+              </header>
+            ))}
+          </ToolDialog>
+          <ToolDialog title="Stem separation" label="Stems">
+            <SongCard song={song} subtitle="Studio" />
+            <Choices
+              items={{
+                "2": "Vocals and instrumental",
+                "6": "Separate all six tracks",
+              }}
+              value={stems}
+              onChange={pickStems}
+            />
+            <small>
+              Six tracks estimate lead and backing from stereo position. Keys
+              include other instruments.
+            </small>
+            <Button disabled={busy} onClick={() => action(stems)}>
+              {busy ? "Separating…" : "Separate stems"}
+            </Button>
+            {archive && <p>Stems ready in the mixer.</p>}
+            {error && <p role="alert">{error}</p>}
+          </ToolDialog>
+          {share}
+          <ToolDialog title="Export">
+            <SongCard song={song} subtitle="Studio" />
+            <Choices
+              items={{
+                wav: "WAV · 24-bit, 48 kHz",
+                mp3: "MP3 · 320 kbps",
+                ...(archive ? { zip: "Stems · ZIP archive" } : {}),
+              }}
+              value={format}
+              onChange={pickFormat}
+            />
+            <small>
+              {song.name}.{format}
+            </small>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                format === "zip" && archive
+                  ? download(archive, song.name + ".zip")
+                  : action(format)
+              }
+            >
+              Download {format.toUpperCase()}
+            </Button>
+            {error && <p role="alert">{error}</p>}
+          </ToolDialog>
+        </div>
       </header>
+      <small>
+        {info && "Estimated " + info + " · "}
+        {song.seconds}s · {versions.length}{" "}
+        {versions.length === 1 ? "version" : "versions"}
+      </small>
       <audio
         controls
         ref={player}
@@ -248,6 +402,7 @@ export function Studio({
           </Button>
         ))}
       </div>
+      {archive && <Mixer key={archive.size} archive={archive} />}
       {labels.length > 0 && (
         <small>
           Section boundaries are evenly spaced estimates. Adjust the selection
@@ -257,80 +412,117 @@ export function Studio({
       <div className="flex gap-3 flex-wrap">
         <Button
           variant={extend ? "secondary" : "default"}
-          onClick={() => mode(false)}
+          onClick={() => {
+            mode(false);
+            showEditor(true);
+          }}
         >
           Replace section
         </Button>
         <Button
           variant={extend ? "default" : "secondary"}
-          onClick={() => mode(true)}
+          onClick={() => {
+            mode(true);
+            showEditor(true);
+          }}
         >
           Extend
         </Button>
-        {extend ? (
-          <select value={length} onChange={(e) => duration(+e.target.value)}>
-            {durations.map((d) => (
-              <option key={d} value={d}>
-                {d} sec
-              </option>
-            ))}
-          </select>
-        ) : (
-          <>
-            <label>
-              From {from}s
-              <Input
-                type="range"
-                min={0}
-                max={to - 1}
-                value={from}
-                onChange={(e) => start(+e.target.value)}
-              />
-            </label>
-            <label>
-              To {to}s
-              <Input
-                type="range"
-                min={from + 1}
-                max={song.seconds}
-                value={to}
-                onChange={(e) => end(+e.target.value)}
-              />
-            </label>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (player.current) {
-                  player.current.currentTime = from;
-                  void player.current.play();
-                }
-              }}
-            >
-              Preview
-            </Button>
-          </>
-        )}
+        <ToolDialog
+          title={extend ? "Extend" : "Replace section"}
+          label={null}
+          open={editing}
+          onOpenChange={showEditor}
+        >
+          <div className="grid gap-4">
+            {!extend && (
+              <>
+                <strong>
+                  {from}s – {to}s
+                </strong>
+                <div className="stem-wave">
+                  {peaks
+                    .slice(
+                      Math.floor((from / song.seconds) * peaks.length),
+                      Math.ceil((to / song.seconds) * peaks.length),
+                    )
+                    .map((height, i) => (
+                      <i key={i} style={{ height: height + "%" }} />
+                    ))}
+                </div>
+              </>
+            )}
+            {extend ? (
+              <select
+                value={length}
+                onChange={(e) => duration(+e.target.value)}
+              >
+                {durations.map((d) => (
+                  <option key={d} value={d}>
+                    {d} sec
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <>
+                <label>
+                  From {from}s
+                  <Input
+                    type="range"
+                    min={0}
+                    max={to - 1}
+                    value={from}
+                    onChange={(e) => start(+e.target.value)}
+                  />
+                </label>
+                <label>
+                  To {to}s
+                  <Input
+                    type="range"
+                    min={from + 1}
+                    max={song.seconds}
+                    value={to}
+                    onChange={(e) => end(+e.target.value)}
+                  />
+                </label>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    if (player.current) {
+                      player.current.currentTime = from;
+                      void player.current.play();
+                    }
+                  }}
+                >
+                  Preview
+                </Button>
+              </>
+            )}
+          </div>
+          <Textarea
+            placeholder="Describe the change"
+            value={prompt}
+            onChange={(e) => describe(e.target.value)}
+            maxLength={1000}
+          />
+          <small>
+            New audio follows the text prompt. Your original stays in history.
+          </small>
+          <Button
+            disabled={
+              !seconds ||
+              !prompt.trim() ||
+              (extend && song.seconds + length > 600)
+            }
+            onClick={generate}
+          >
+            Generate takes{" "}
+            {seconds
+              ? "· " + price(seconds, true) + " credits"
+              : "· Select up to 180 seconds"}
+          </Button>
+        </ToolDialog>
       </div>
-      <Textarea
-        placeholder="Describe the change"
-        value={prompt}
-        onChange={(e) => describe(e.target.value)}
-        maxLength={1000}
-      />
-      <small>
-        New audio follows the text prompt. Your original stays in history.
-      </small>
-      <Button
-        disabled={
-          !seconds || !prompt.trim() || (extend && song.seconds + length > 600)
-        }
-        onClick={generate}
-      >
-        Generate takes{" "}
-        {seconds
-          ? "· " + price(seconds, true) + " credits"
-          : "· Select up to 180 seconds"}
-      </Button>
       {job ? (
         <SongProgress
           job={job}
@@ -346,47 +538,6 @@ export function Studio({
         busy && <span>Processing audio…</span>
       )}
       {error && <p role="alert">{error}</p>}
-      <details>
-        <summary>Version history</summary>
-        {versions.map((v, i) => (
-          <header key={v.id}>
-            <span>
-              V{versions.length - i} · {v.name}
-            </span>
-            {v.id === song.id ? (
-              "Current"
-            ) : (
-              <Button onClick={() => action("restore", v.id)}>
-                Restore as copy
-              </Button>
-            )}
-          </header>
-        ))}
-      </details>
-      <details>
-        <summary>Stem separation</summary>
-        <p className="py-2">
-          Six tracks estimate lead and backing from stereo position. Keys
-          include other instruments.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={() => action("2")}>Vocals and instrumental</Button>
-          <Button onClick={() => action("6")}>Separate all six tracks</Button>
-        </div>
-      </details>
-      {archive && <Mixer archive={archive} />}
-      <details>
-        <summary>Export</summary>
-        <div className="flex gap-2 flex-wrap mt-3">
-          <Button onClick={() => action("wav")}>WAV · 24-bit, 48 kHz</Button>
-          <Button onClick={() => action("mp3")}>MP3 · 320 kbps</Button>
-          {archive && (
-            <Button onClick={() => download(archive, song.name + ".zip")}>
-              Stems · ZIP
-            </Button>
-          )}
-        </div>
-      </details>
     </fieldset>
   );
 }
