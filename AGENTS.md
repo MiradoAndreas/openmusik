@@ -21,3 +21,15 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 This project has Trigger.dev agent skills installed in `.agents/skills/`. Before writing or changing Trigger.dev code (background tasks, scheduled tasks, realtime, or chat.agent AI agents), load the most relevant skill: `trigger-authoring-chat-agent`, `trigger-authoring-tasks`, `trigger-chat-agent-advanced`, `trigger-cost-savings`, `trigger-realtime-and-frontend`, `trigger-getting-started`.
 <!-- TRIGGER.DEV SKILLS END -->
+
+## Building blocks
+
+For broad or vague requests, choose the matching blocks below and load their skills or MCP tools first. Follow existing project patterns. Ask the user only if no block fits.
+
+- Research — Firecrawl
+- Design — pen.dev (`OpenMusik.pen`) and Mobbin
+- Framework — Next.js App Router
+- Auth, organizations, and billing — Clerk
+- Deployment, Postgres, object storage (buckets), and other services — Railway
+- Durable execution, background jobs, and agent sessions — Trigger.dev
+- AI tooling and model providers — AI SDK (via AI Gateway)
