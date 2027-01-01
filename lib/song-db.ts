@@ -23,7 +23,7 @@ type Song = { id: string; name: string; prompt: string };
 
 export function listSongs(orgId: string) {
   return database()<Song[]>`
-    SELECT id, name, prompt, seconds, instrumental, favorite, trashed FROM songs WHERE owner_id = ${orgId} ORDER BY created_at DESC
+    SELECT id, name, prompt, seconds, instrumental, favorite, trashed, workspace, coalesce(family,id) as family,created_at,share_key,downloads,ceil(extract(epoch from removed_at+interval '30 days'-now())/86400)::int AS days FROM songs WHERE owner_id = ${orgId} AND (removed_at IS NULL OR removed_at>now()-interval '30 days') ORDER BY created_at DESC
   `;
 }
 
@@ -37,6 +37,8 @@ export async function ownsSong(orgId: string, id: string) {
 export async function saveSong(
   song: Song & {
     orgId: string;
+    family?: string;
+    workspace?: string;
     seconds: number;
     instrumental: boolean;
   },
@@ -46,8 +48,8 @@ export async function saveSong(
   for (let attempt = 0; ; attempt++) {
     try {
       await database()`
-        INSERT INTO songs (id, owner_id, name, seconds, instrumental, prompt)
-        VALUES (${id}, ${orgId}, ${name}, ${seconds}, ${instrumental}, ${prompt})
+        INSERT INTO songs (id, owner_id, name, seconds, instrumental, prompt,family,workspace)
+        VALUES (${id}, ${orgId}, ${name}, ${seconds}, ${instrumental}, ${prompt},${song.family ?? id},${song.workspace ?? "My Workspace"})
         ON CONFLICT (id) DO NOTHING
       `;
       return {

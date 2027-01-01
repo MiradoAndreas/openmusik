@@ -3,6 +3,7 @@ export const model = "elevenlabs/music-v2.5";
 export const promptLimit = 2000;
 
 export type SongRequest = {
+  edit?: { id: string; from: number; to: number; extend: boolean };
   pair?: boolean;
   prompt: string;
   seconds: number;
@@ -13,6 +14,17 @@ export function isSongRequest(value: unknown): value is SongRequest {
   if (!value || typeof value !== "object") return false;
   const song = value as Partial<SongRequest>;
   return (
+    (song.edit === undefined ||
+      (!!song.edit &&
+        typeof song.edit.id === "string" &&
+        typeof song.edit.extend === "boolean" &&
+        Number.isInteger(song.edit.from) &&
+        Number.isInteger(song.edit.to) &&
+        song.edit.from >= 0 &&
+        song.edit.to > song.edit.from &&
+        song.edit.to <= 600 &&
+        (song.edit.extend ||
+          song.edit.to - song.edit.from <= (song.seconds ?? 0)))) &&
     (song.pair === undefined || typeof song.pair === "boolean") &&
     typeof song.prompt === "string" &&
     song.prompt.trim().length > 0 &&

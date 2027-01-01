@@ -23,7 +23,7 @@ vi.mock("@trigger.dev/sdk", () => ({
   metadata: { set: vi.fn() },
 }));
 vi.mock("ai", () => ({ generateSpeech: speech }));
-vi.mock("./song-db", () => ({ saveSong: save }));
+vi.mock("./song-db", () => ({ saveSong: save, database: () => () => [] }));
 vi.mock("./song-storage", () => ({ songStorage: () => ({ put: vi.fn() }) }));
 
 it("only credits a current paid Team period", async () => {

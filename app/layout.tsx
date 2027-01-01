@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/nextjs";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
+import { Playback } from "@/components/library-tools";
 import { Navigation } from "@/components/shell";
 export const metadata = {
   title: "OpenMusik",
@@ -12,7 +13,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <ClerkProvider>
           <Navigation />
-          <main>{children}</main>
+          <Playback>
+            <main>{children}</main>
+          </Playback>
         </ClerkProvider>
       </body>
     </html>

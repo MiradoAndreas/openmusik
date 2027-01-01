@@ -1,4 +1,9 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 
 export function required(name: string) {
   const value = process.env[name];
@@ -19,15 +24,25 @@ export function songStorage() {
   const bucket = required("S3_BUCKET");
   const object = (id: string) => ({ Bucket: bucket, Key: `songs/${id}.mp3` });
   return {
+    remove(id: string) {
+      return client.send(new DeleteObjectCommand(object(id)));
+    },
     put(id: string, audio: Uint8Array) {
-      return client.send(new PutObjectCommand({
-        ...object(id), Body: audio, ContentType: "audio/mpeg",
-      }));
+      return client.send(
+        new PutObjectCommand({
+          ...object(id),
+          Body: audio,
+          ContentType: "audio/mpeg",
+        }),
+      );
     },
     get(id: string, range: string | null) {
-      return client.send(new GetObjectCommand({
-        ...object(id), Range: range ?? undefined,
-      }));
+      return client.send(
+        new GetObjectCommand({
+          ...object(id),
+          Range: range ?? undefined,
+        }),
+      );
     },
   };
 }

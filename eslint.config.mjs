@@ -3,7 +3,7 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
 export default defineConfig([
-  globalIgnores([".trigger/**"]),
+  globalIgnores([".trigger/**",".venv/**",".om-env/**"]),
   ...nextVitals,
   ...nextTs,
 ]);

@@ -9,6 +9,7 @@ vi.mock("@clerk/nextjs", () => ({
   useClerk: () => ({}),
 }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => new URLSearchParams(location.search),
 }));
 vi.mock("@trigger.dev/react-hooks", () => ({ useRealtimeRun: () => ({}) }));
@@ -26,14 +27,20 @@ const pending = { id: "original", draft, expires: Date.now() + 900_000 };
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal("ResizeObserver", class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  });
-  vi.stubGlobal("fetch", vi.fn(async () =>
-    Response.json({ id: "run", publicAccessToken: "test" }, { status: 202 }),
-  ));
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ id: "run", publicAccessToken: "test" }, { status: 202 }),
+    ),
+  );
 });
 
 afterEach(() => {
@@ -45,8 +52,14 @@ afterEach(() => {
 
 async function returnFromClerk(id = pending.id) {
   history.replaceState(null, "", "/create?tab=new&resumeSong=" + id);
-  const view = render(<StrictMode><SongCreator /></StrictMode>);
-  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const view = render(
+    <StrictMode>
+      <SongCreator />
+    </StrictMode>,
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
   expect(location.search).toBe("?tab=new");
   return view;
 }
@@ -59,15 +72,18 @@ it("restores the draft and posts once even when the return URL is revisited", as
     expect(screen.getByDisplayValue(value)).toBeTruthy();
   }
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch).toHaveBeenCalledWith("/api/songs", expect.objectContaining({
-    method: "POST",
-    body: JSON.stringify({
-      prompt: "Soft piano\nSing these lyrics:\nTest verse",
-      title: "Dawn",
-      seconds: 60,
-      instrumental: false,
+  expect(fetch).toHaveBeenCalledWith(
+    "/api/songs",
+    expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({
+        prompt: "Soft piano\nSing these lyrics:\nTest verse",
+        title: "Dawn",
+        seconds: 60,
+        instrumental: false,
+      }),
     }),
-  }));
+  );
 
   view.unmount();
   await returnFromClerk();

@@ -64,3 +64,55 @@ not stop execution. Prompt text including custom lyrics is shared with the team.
 The songs.owner_id column stores Clerk organization IDs. Legacy personal tracks
 are inaccessible. Run the optional concurrency test against a test database with
 `TEST_LEDGER=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ledger.test.ts`.
+
+## Studio development
+
+Install FFmpeg on both the Next.js server and Trigger.dev worker. The web
+server also needs Python 3.11 and the separator model. On Linux CPU use
+
+```sh
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r scripts/requirements.txt
+.venv/bin/python -c 'from demucs.pretrained import get_model; get_model("htdemucs_6s")'
+```
+
+Set DEMUCS_PYTHON for an alternate virtual environment. Include the scripts
+directory in your server image. Run the worker from the current checkout with
+the environment file and restart older dev workers before testing. The production
+worker image needs FFmpeg for Extend and Replace. Separation is CPU-intensive
+and synchronous, with temporary local files. Use a long-running server with
+enough memory for decoded audio, model weights and the returned ZIP.
+
+### Design coverage
+
+The implementation map is frame dusPl in OpenMusik.pen. Public Mobbin
+references describe the surrounding Suno flows, not each individual editor.
+See [creation and playback](https://mobbin.com/explore/flows/3e982415-d814-4251-946e-2c6c502a75da),
+[browse](https://mobbin.com/screens/0975dbab-db13-4b7a-a788-4ffa1eb956dc),
+[profile](https://mobbin.com/screens/609c2ee8-97c6-4fe1-9694-458d29aa6180)
+and [sign-in](https://mobbin.com/explore/flows/7add9a4e-d1cd-4374-a856-9f2e6c057f64).
+
+| Screens | Shared implementation |
+| --- | --- |
+| 01 IT2WO, 02 DNFNb, 03 YNhY1, Team Create XqrYn | Composer with presets, instrumental mode, custom lyrics and paired takes |
+| 04 TcTpN, 05 siEr1, 06 FrOmE | File and microphone input, permission check, lyrics editing, AI writing, prompt settings |
+| 07 G4V0Sj, 08 O98Gd | Realtime progress, stop before next take, retry or edit |
+| 09 vUgD9, Team Library dopL8 | Shared search, sorting, filters, favorites, playback, reuse, download |
+| 10 LoaIJ, 11 s0cgA8, 12 qq2ha | Inline Studio, waveform, selection, text-generated replacement/extension, version copies |
+| 13 gD1fH, 14 AEEyr | Two or six stems, mute/solo, ZIP, WAV and MP3 exports |
+| 15 QAR09, Team Access bsXkd | Revocable link, download preference, organization and billing controls |
+| 16 x9haua, 17 l81bbk, 18 Dva43 | Workspace pins and moves, 30-day trash, persistent player across navigation |
+
+Settings are prompt instructions. Imported inspiration uses estimated BPM and
+key. Cover renders a local piano interpretation of prominent pitches. Studio
+edits use a newly generated clip and FFmpeg splicing without audio conditioning.
+Section markers use approximate spacing. The six-channel mix splits vocal
+center and sides and combines piano and remaining accompaniment. Export
+transcodes the stored MP3. Disabling downloads hides the download action and
+rejects download requests, but cannot prevent capture of streamed audio.
+Trash expires after 30 days and the daily task removes up to 500 expired
+objects per run. The lyrics editor meters GPT-4.1 mini from token usage with
+the same 20% markup rounded up to whole credits, reserving 12 per request.
+
+Run all tests including FFmpeg and database integration with
+`TEST_AUDIO=1 TEST_LEDGER=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run`.

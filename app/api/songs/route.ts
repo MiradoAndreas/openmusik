@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       {
         orgId,
         pair: body.pair,
+        edit: body.edit,
         name:
           ("title" in body &&
             typeof body.title === "string" &&

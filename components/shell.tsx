@@ -6,8 +6,10 @@ import {
   useAuth,
 } from "@clerk/nextjs";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
 export function Navigation() {
+  const path = usePathname();
   const { orgId, isSignedIn } = useAuth();
   const [account, setAccount] = useState<{
     org: string;
@@ -28,7 +30,7 @@ export function Navigation() {
       controller.abort();
       window.removeEventListener("songs-changed", refresh);
     };
-  }, [orgId]);
+  }, [orgId, path]);
   return (
     <>
       <nav className="flex flex-wrap items-center gap-5 px-[4%] py-5 border-b border-white/10">
