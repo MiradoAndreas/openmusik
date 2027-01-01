@@ -1,4 +1,5 @@
 "use client";
+import { DurationSelect } from "./music-select";
 import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useState, useRef, useEffect } from "react";
 import { unzipSync } from "fflate";
@@ -453,16 +454,12 @@ export function Studio({
               </>
             )}
             {extend ? (
-              <select
-                value={length}
-                onChange={(e) => duration(+e.target.value)}
-              >
-                {durations.map((d) => (
-                  <option key={d} value={d}>
-                    {d} sec
-                  </option>
-                ))}
-              </select>
+              <DurationSelect
+                label="Extension duration"
+                seconds={length}
+                onChange={duration}
+                disabled={busy}
+              />
             ) : (
               <>
                 <label>

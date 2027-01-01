@@ -1,4 +1,5 @@
 "use client";
+import { DurationSelect } from "./music-select";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { ToolDialog } from "./tool-dialog";
 import { NotebookPen } from "lucide-react";
@@ -493,17 +494,12 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
                 />
                 <label>
                   Duration
-                  <select
-                    className="rounded-lg bg-black/30 p-2"
-                    value={seconds}
-                    onChange={(e) => setSeconds(Number(e.target.value))}
-                  >
-                    {durations.map((d) => (
-                      <option key={d} value={d}>
-                        {d < 60 ? d + " sec" : d / 60 + " min"}
-                      </option>
-                    ))}
-                  </select>
+                  <DurationSelect
+                    label="Duration"
+                    seconds={seconds}
+                    onChange={setSeconds}
+                    disabled={busy}
+                  />
                 </label>
                 <label>
                   <Switch checked={pair} onCheckedChange={setPair} /> Two takes

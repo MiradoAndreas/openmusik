@@ -1,4 +1,5 @@
 "use client";
+import { MusicSelect } from "./music-select";
 import { Workspaces, Share, useEnqueue } from "./library-tools";
 import { Heart, Download, Ellipsis, Search, Play } from "lucide-react";
 import { Art } from "./shared";
@@ -123,17 +124,15 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
           selector={
             <div className="row">
               <Art />{" "}
-              <select
-                aria-label="Studio song"
+              <MusicSelect
+                label="Studio song"
                 value={current.id}
-                onChange={(event) => openStudio(event.target.value)}
-              >
-                {available.map((song) => (
-                  <option key={song.id} value={song.id}>
-                    {song.name}
-                  </option>
-                ))}
-              </select>
+                onChange={openStudio}
+                options={available.map((song) => ({
+                  value: song.id,
+                  label: song.name,
+                }))}
+              />
             </div>
           }
           share={
@@ -192,15 +191,12 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
         <>
           <header>
             <h2>{library ? "Library" : space || "My Workspace"}</h2>
-            <select
-              aria-label="Sort songs"
+            <MusicSelect
+              label="Sort songs"
               value={sort}
-              onChange={(e) => order(e.target.value)}
-            >
-              {["Newest", "Oldest", "Title"].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
+              onChange={order}
+              options={["Newest", "Oldest", "Title"]}
+            />
           </header>
           <div className="row search">
             <div className="entry">
@@ -213,17 +209,12 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <select
-              aria-label="Filters"
+            <MusicSelect
+              label="Filters"
               value={kind}
-              onChange={(e) => filterKind(e.target.value)}
-            >
-              {["All songs", "Instrumental", "Vocals"].map((v) => (
-                <option key={v} value={v}>
-                  {v === "All songs" ? "Filters" : v}
-                </option>
-              ))}
-            </select>
+              onChange={filterKind}
+              options={["All songs", "Instrumental", "Vocals"]}
+            />
             <Button
               variant={filter === "Favorites" ? "default" : "secondary"}
               onClick={() =>
@@ -314,15 +305,12 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
         <Share song={s} change={(change) => edit(s.id, change)} />
       </div>
       <div className="flex flex-wrap gap-3 items-center">
-        <select
-          aria-label="Move to workspace"
+        <MusicSelect
+          label="Move to workspace"
           value={s.workspace}
-          onChange={(e) => edit(s.id, { workspace: e.target.value })}
-        >
-          {spaces.map((w) => (
-            <option key={w.name}>{w.name}</option>
-          ))}
-        </select>
+          onChange={(workspace) => edit(s.id, { workspace })}
+          options={spaces.map((w) => w.name)}
+        />
         <Button variant="secondary" onClick={() => enqueue(s)}>
           Add to play queue
         </Button>
