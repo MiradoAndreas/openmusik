@@ -5,7 +5,8 @@ import {
   UserButton,
   useAuth,
 } from "@clerk/nextjs";
-import { useEffect, useState } from "react";
+import { RecentContext } from "./library-tools";
+import { useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,7 +15,6 @@ import {
   SlidersHorizontal,
   Folder,
   Trash2,
-  CreditCard,
 } from "lucide-react";
 import type { SavedSong } from "./saved-songs";
 import { Art } from "./shared";
@@ -25,10 +25,10 @@ const destinations = [
   ["/studio", "Studio", SlidersHorizontal],
   ["/workspaces", "Workspaces", Folder],
   ["/trash", "Trash", Trash2],
-  ["/billing", "Billing", CreditCard],
 ] as const;
 
 export function Navigation() {
+  const cache = useContext(RecentContext);
   const path = usePathname();
   const { orgId, isSignedIn } = useAuth();
   const [recent, setRecent] = useState<{ org: string; songs: SavedSong[] }>();
@@ -44,11 +44,13 @@ export function Navigation() {
         .then(async (response) => {
           if (!response.ok) return;
           const songs: SavedSong[] = await response.json();
-          if (!controller.signal.aborted)
+          if (!controller.signal.aborted) {
+            cache(songs.find((song) => !song.trashed));
             setRecent({
               org: orgId!,
               songs: songs.filter((song) => !song.trashed).slice(0, 3),
             });
+          }
         })
         .catch(() => {});
       fetch("/api/credits", { signal: controller.signal })
@@ -62,7 +64,7 @@ export function Navigation() {
       controller.abort();
       window.removeEventListener("songs-changed", refresh);
     };
-  }, [orgId, path]);
+  }, [orgId, path, cache]);
   return (
     <aside>
       <Link className="logo" aria-label="OpenMusik" href="/">
@@ -106,6 +108,7 @@ export function Navigation() {
       )}
       <div className="sidebar-account grid gap-3 py-4 justify-items-center">
         <Link href="/billing">
+          Billing ·
           {orgId &&
             account?.org === orgId &&
             (account.credits === null ? "Free" : account.credits + " credits")}

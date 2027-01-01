@@ -13,8 +13,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         <ClerkProvider>
           <div className="app-shell">
-            <Navigation />
             <Playback>
+              <Navigation />
               <main>
                 <TeamPicker />
                 {children}

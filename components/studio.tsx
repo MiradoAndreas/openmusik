@@ -1,5 +1,5 @@
 "use client";
-import { ToolDialog } from "./tool-dialog";
+import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useState, useRef, useEffect } from "react";
 import { unzipSync } from "fflate";
 import { Button } from "./ui/button";
@@ -54,6 +54,14 @@ function StemWave({ url }: { url: string }) {
     </div>
   );
 }
+const trackOrder = [
+  "Lead vocal",
+  "Backing vocals",
+  "Drums",
+  "Bass",
+  "Guitar",
+  "Keys and synths",
+];
 type Track = { name: string; url: string; mute: boolean; solo: boolean };
 function Mixer({ archive }: { archive: Blob }) {
   const [tracks, set] = useState<Track[]>([]);
@@ -64,18 +72,22 @@ function Mixer({ archive }: { archive: Blob }) {
     archive.arrayBuffer().then((data) => {
       if (closed) return;
       set(
-        Object.entries(unzipSync(new Uint8Array(data))).map(([name, bytes]) => {
-          const url = URL.createObjectURL(
-            new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
-          );
-          urls.push(url);
-          return {
-            name: name.replace(".wav", ""),
-            url,
-            mute: false,
-            solo: false,
-          };
-        }),
+        Object.entries(unzipSync(new Uint8Array(data)))
+          .map(([name, bytes]) => {
+            const url = URL.createObjectURL(
+              new Blob([new Uint8Array(bytes)], { type: "audio/wav" }),
+            );
+            urls.push(url);
+            return {
+              name: name.replace(".wav", ""),
+              url,
+              mute: false,
+              solo: false,
+            };
+          })
+          .sort(
+            (a, b) => trackOrder.indexOf(a.name) - trackOrder.indexOf(b.name),
+          ),
       );
     });
     return () => {
@@ -107,9 +119,24 @@ function Mixer({ archive }: { archive: Blob }) {
       </div>
       {tracks.map((t, i) => (
         <div key={t.url} className="stem-row">
-          <a className="truncate" href={t.url} download={t.name + ".wav"}>
-            {t.name}
-          </a>
+          <div className="grid gap-2 min-w-0">
+            <a className="truncate" href={t.url} download={t.name + ".wav"}>
+              {t.name}
+            </a>
+            <input
+              type="range"
+              className="w-full min-w-0"
+              min={0}
+              max={1}
+              step={0.01}
+              defaultValue={1}
+              aria-label={t.name + " volume"}
+              onChange={(e) => {
+                const a = audio.current[i];
+                if (a) a.volume = Number(e.target.value);
+              }}
+            />
+          </div>
           <audio
             ref={(a) => {
               audio.current[i] = a;
@@ -141,10 +168,14 @@ function Mixer({ archive }: { archive: Blob }) {
 export function Studio({
   song,
   versions,
+  selector,
+  share,
   refresh,
 }: {
   song: SavedSong;
   versions: SavedSong[];
+  selector: React.ReactNode;
+  share: React.ReactNode;
   refresh: () => void;
 }) {
   const [from, start] = useState(0),
@@ -153,6 +184,8 @@ export function Studio({
       () => new URL(location.href).searchParams.get("extend") === song.id,
     ),
     [length, duration] = useState(15);
+  const [format, pickFormat] = useState("wav");
+  const [stems, pickStems] = useState("6");
   const [editing, showEditor] = useState(false);
   const [prompt, describe] = useState("");
   const [archive, save] = useState<Blob>();
@@ -230,20 +263,28 @@ export function Studio({
     }
   }
   return (
-    <fieldset
-      disabled={busy}
-      className="grid gap-4 rounded-xl bg-zinc-950 p-5 min-w-0"
-    >
+    <fieldset disabled={busy} className="studio-editor grid gap-4 min-w-0">
       <header>
-        <h2>{song.name}</h2>
+        <div className="min-w-0">
+          {selector}
+          <small>
+            Studio / Version{" "}
+            {versions.length - versions.findIndex((v) => v.id === song.id)} ·
+            Saved
+          </small>
+        </div>
         <div className="row flex-wrap">
           {" "}
           <ToolDialog title="Version history" label="History">
             {versions.map((v, i) => (
               <header key={v.id}>
-                <span>
-                  V{versions.length - i} · {v.name}
-                </span>
+                <SongCard song={v} subtitle={"V" + (versions.length - i)} />
+                <audio
+                  controls
+                  preload="none"
+                  className="w-28"
+                  src={"/api/songs/" + v.id}
+                />
                 {v.id === song.id ? (
                   "Current"
                 ) : (
@@ -258,40 +299,59 @@ export function Studio({
             ))}
           </ToolDialog>
           <ToolDialog title="Stem separation" label="Stems">
-            <p className="py-2">
+            <SongCard song={song} subtitle="Studio" />
+            <Choices
+              items={{
+                "2": "Vocals and instrumental",
+                "6": "Separate all six tracks",
+              }}
+              value={stems}
+              onChange={pickStems}
+            />
+            <small>
               Six tracks estimate lead and backing from stereo position. Keys
               include other instruments.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <Button disabled={busy} onClick={() => action("2")}>
-                Vocals and instrumental
-              </Button>
-              <Button disabled={busy} onClick={() => action("6")}>
-                Separate all six tracks
-              </Button>
-            </div>
+            </small>
+            <Button disabled={busy} onClick={() => action(stems)}>
+              {busy ? "Separating…" : "Separate stems"}
+            </Button>
+            {archive && <p>Stems ready in the mixer.</p>}
+            {error && <p role="alert">{error}</p>}
           </ToolDialog>
-          <ToolDialog title="Export" label="Export">
-            <div className="flex gap-2 flex-wrap mt-3">
-              <Button disabled={busy} onClick={() => action("wav")}>
-                WAV · 24-bit, 48 kHz
-              </Button>
-              <Button disabled={busy} onClick={() => action("mp3")}>
-                MP3 · 320 kbps
-              </Button>
-              {archive && (
-                <Button onClick={() => download(archive, song.name + ".zip")}>
-                  Stems · ZIP
-                </Button>
-              )}
-            </div>
+          {share}
+          <ToolDialog title="Export">
+            <SongCard song={song} subtitle="Studio" />
+            <Choices
+              items={{
+                wav: "WAV · 24-bit, 48 kHz",
+                mp3: "MP3 · 320 kbps",
+                ...(archive ? { zip: "Stems · ZIP archive" } : {}),
+              }}
+              value={format}
+              onChange={pickFormat}
+            />
+            <small>
+              {song.name}.{format}
+            </small>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                format === "zip" && archive
+                  ? download(archive, song.name + ".zip")
+                  : action(format)
+              }
+            >
+              Download {format.toUpperCase()}
+            </Button>
+            {error && <p role="alert">{error}</p>}
           </ToolDialog>
         </div>
-        <small>
-          {info && "Estimated " + info + " · "}
-          {song.seconds}s · {versions.length} versions
-        </small>
       </header>
+      <small>
+        {info && "Estimated " + info + " · "}
+        {song.seconds}s · {versions.length}{" "}
+        {versions.length === 1 ? "version" : "versions"}
+      </small>
       <audio
         controls
         ref={player}
@@ -342,6 +402,7 @@ export function Studio({
           </Button>
         ))}
       </div>
+      {archive && <Mixer key={archive.size} archive={archive} />}
       {labels.length > 0 && (
         <small>
           Section boundaries are evenly spaced estimates. Adjust the selection
@@ -374,6 +435,23 @@ export function Studio({
           onOpenChange={showEditor}
         >
           <div className="grid gap-4">
+            {!extend && (
+              <>
+                <strong>
+                  {from}s – {to}s
+                </strong>
+                <div className="stem-wave">
+                  {peaks
+                    .slice(
+                      Math.floor((from / song.seconds) * peaks.length),
+                      Math.ceil((to / song.seconds) * peaks.length),
+                    )
+                    .map((height, i) => (
+                      <i key={i} style={{ height: height + "%" }} />
+                    ))}
+                </div>
+              </>
+            )}
             {extend ? (
               <select
                 value={length}
@@ -460,7 +538,6 @@ export function Studio({
         busy && <span>Processing audio…</span>
       )}
       {error && <p role="alert">{error}</p>}
-      {archive && <Mixer archive={archive} />}
     </fieldset>
   );
 }

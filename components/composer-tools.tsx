@@ -1,4 +1,5 @@
 "use client";
+import { Slider } from "./ui/slider";
 import { ToolDialog } from "./tool-dialog";
 import { Upload, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
@@ -6,6 +7,31 @@ import { useState, useRef, useEffect } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
+function Options({
+  items,
+  value,
+  choose,
+}: {
+  items: string[];
+  value: string;
+  choose: (next: string) => void;
+}) {
+  return (
+    <div className="row flex-wrap">
+      {items.map((item) => (
+        <Button
+          key={item}
+          type="button"
+          variant={value === item ? "default" : "secondary"}
+          aria-pressed={value === item}
+          onClick={() => choose(item)}
+        >
+          {item}
+        </Button>
+      ))}
+    </div>
+  );
+}
 const defaults = { voice: "Auto", style: 75, weird: 35, exclude: "" };
 export function Settings({ apply }: { apply: (text: string) => void }) {
   const [open, show] = useState(false);
@@ -21,28 +47,27 @@ export function Settings({ apply }: { apply: (text: string) => void }) {
       open={open}
       onOpenChange={show}
     >
-      <div className="grid gap-4 p-4 bg-black/20 rounded-xl">
-        <label>
-          Vocal preference{" "}
-          <select
-            value={config.voice}
-            onChange={(e) => set({ ...config, voice: e.target.value })}
-          >
-            {["Auto", "Female", "Male"].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
+      <div className="grid gap-6">
+        <div>Vocal preference</div>
+        <Options
+          items={["Auto", "Female", "Male"]}
+          value={config.voice}
+          choose={(voice) => set({ ...config, voice })}
+        />
         {(["style", "weird"] as const).map((k) => (
-          <label key={k}>
-            {k === "style" ? "Style influence" : "Weirdness"} · {config[k]}%
-            <Input
-              type="range"
-              value={config[k]}
-              onChange={(e) => set({ ...config, [k]: +e.target.value })}
+          <div className="grid gap-3" key={k}>
+            <header>
+              {k === "style" ? "Style influence" : "Weirdness"}{" "}
+              <strong>{config[k]}%</strong>
+            </header>
+            <Slider
+              aria-label={k === "style" ? "Style influence" : "Weirdness"}
+              value={[config[k]]}
+              onValueChange={([v]) => set({ ...config, [k]: v })}
             />
-          </label>
+          </div>
         ))}
+        <b>Exclude styles</b>
         <Input
           placeholder="Exclude styles"
           maxLength={150}
@@ -122,19 +147,30 @@ export function Lyrics({
   }
   return (
     <fieldset disabled={busy} className="grid gap-3">
-      <b>Lyrics editor</b>
-      <Textarea
-        required
-        className="min-h-36"
-        aria-label="Lyrics"
-        placeholder="Enter original lyrics"
-        maxLength={2000}
-        value={lyrics}
-        onChange={(e) => change(e.target.value)}
-      />
-      <small>
-        Song structure · {lyrics.match(/\[[^\]\n]+\]/g)?.join(" → ")}
-      </small>
+      <div className="lyrics">
+        <Textarea
+          required
+          className="min-h-80"
+          aria-label="Lyrics"
+          placeholder="Enter original lyrics"
+          maxLength={2000}
+          value={lyrics}
+          onChange={(e) => change(e.target.value)}
+        />
+        <div className="grid content-start gap-4">
+          <b>Song structure</b>
+          {lyrics.match(/\[[^\]\n]+\]/g)?.map((part, i) => (
+            <span key={i}>{part.slice(1, -1)}</span>
+          ))}
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => change(lyrics + "\n[Bridge]\n")}
+          >
+            + Add bridge
+          </Button>
+        </div>
+      </div>
       <div className="flex gap-2 flex-wrap">
         <Button
           type="button"
@@ -144,7 +180,7 @@ export function Lyrics({
           {busy ? "Writing…" : lyrics ? "Rewrite" : "Write with AI"} · up to 12
           credits
         </Button>
-        {["Add section", "Add bridge"].map((t) => (
+        {["Add section"].map((t) => (
           <Button
             type="button"
             variant="secondary"
@@ -281,7 +317,7 @@ export function ImportAudio({
         if (!recording && !busy) show(v);
       }}
     >
-      <div className="grid gap-3 p-4 rounded-xl bg-white/5">
+      <div className="grid gap-5">
         <label>
           Upload file
           <Input
@@ -297,14 +333,12 @@ export function ImportAudio({
           {recording ? "Stop recording" : "Record"}
         </Button>
         <audio ref={player} controls hidden={!file} />
-        <label>
-          Use as{" "}
-          <select value={mode} onChange={(e) => select(e.target.value)}>
-            {["Inspiration", "Extend", "Cover"].map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
+        <b>Use as</b>
+        <Options
+          items={["Inspiration", "Extend", "Cover"]}
+          value={mode}
+          choose={select}
+        />
         {mode === "Cover" && (
           <small>
             Render a piano cover from the strongest notes in your recording.

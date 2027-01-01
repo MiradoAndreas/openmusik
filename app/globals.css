@@ -1098,3 +1098,134 @@ details button .cover {
   min-height: 1px;
   background: var(--track);
 }
+.studio-editor {
+  --track: var(--hot);
+}
+.studio-editor > header {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.studio-editor > header > div:first-child {
+  flex: 1;
+  min-width: 200px;
+}
+.studio-editor select[aria-label="Studio song"] {
+  font-size: 20px;
+  font-weight: bold;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+.studio-editor > header > div:first-child small {
+  margin: -15px 0 0 80px;
+  display: block;
+}
+.studio-editor > header button:last-child,
+.spaces > header button {
+  background: var(--hot);
+  color: white;
+}
+.overlay {
+  --track: var(--hot);
+}
+.overlay header {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.overlay header > .row {
+  flex: 1;
+}
+.overlay [data-slot="radio-group"] label {
+  cursor: pointer;
+}
+.spaces > header {
+  margin-bottom: 40px;
+}
+.spaces .cover {
+  width: 100%;
+  height: 180px;
+  margin-bottom: 14px;
+}
+.workspace-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.workspace-row button:first-child {
+  justify-self: start;
+}
+.songs select,
+.composer select,
+.details select {
+  padding: 8px 14px;
+  border-radius: 24px;
+  background: var(--card);
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .workspace-row {
+    grid-template-columns: 1fr auto;
+  }
+  .workspace-row small {
+    display: none;
+  }
+}
+.overlay input[type="checkbox"] {
+  height: 16px;
+  width: 16px;
+  accent-color: var(--hot);
+}
+.overlay input[type="file"] {
+  height: auto;
+}
+.overlay .lyrics {
+  gap: 24px;
+}
+.overlay .lyrics textarea {
+  line-height: 1.7;
+}
+.composer .prompt .row {
+  justify-content: space-between;
+}
+.songs progress {
+  accent-color: var(--hot);
+  height: 6px;
+}
+.sidebar-account a {
+  font-size: 12px;
+}
+.overlay {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.overlay > *,
+.overlay .row,
+.overlay header > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.overlay[data-screen="Share"] > div > button {
+  margin-left: auto;
+}
+.stem-row input {
+  accent-color: var(--track);
+}
+.studio-editor > header > .row {
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .sidebar-account {
+    justify-items: center;
+    overflow: hidden;
+  }
+  .sidebar-account > * {
+    max-width: 100%;
+  }
+  .sidebar-account a {
+    text-align: center;
+  }
+}

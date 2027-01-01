@@ -1,5 +1,5 @@
 "use client";
-import { ToolDialog } from "./tool-dialog";
+import { Choices, SongCard, ToolDialog } from "./tool-dialog";
 import { useAuth } from "@clerk/nextjs";
 import { Art } from "./shared";
 import {
@@ -23,14 +23,13 @@ export function Workspaces({
   setSpaces,
   select,
   active,
-  expanded,
 }: {
   spaces: Space[];
   setSpaces: (s: Space[]) => void;
   select: (s: string) => void;
   active: string;
-  expanded?: boolean;
 }) {
+  const [open, show] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState(false);
   async function update(name: string, pinned = false) {
@@ -42,29 +41,36 @@ export function Workspaces({
       if (!r.ok) throw Error();
       setSpaces(await r.json());
       setName("");
+      show(false);
       setError(false);
     } catch {
       setError(true);
     }
   }
   return (
-    <details open={expanded} className="rounded-xl bg-white/5 p-4">
-      <summary>Workspaces · {active || "All workspaces"}</summary>
-      <div className="flex gap-2 my-4">
-        <Input
-          maxLength={64}
-          placeholder="Workspace name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button
-          disabled={!name.trim() || spaces.some((s) => s.name === name.trim())}
-          onClick={() => update(name)}
-        >
-          New workspace
-        </Button>
-      </div>
-      {error && <p role="alert">Could not save workspace.</p>}
+    <section className="spaces">
+      <header>
+        <h1>Workspaces</h1>
+        <ToolDialog title="New workspace" open={open} onOpenChange={show}>
+          <div className="flex gap-2 my-4">
+            <Input
+              maxLength={64}
+              placeholder="Workspace name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Button
+              disabled={
+                !name.trim() || spaces.some((s) => s.name === name.trim())
+              }
+              onClick={() => update(name)}
+            >
+              New workspace
+            </Button>
+          </div>
+          {error && <p role="alert">Could not save workspace.</p>}
+        </ToolDialog>
+      </header>
       {spaces.some((s) => s.pinned) && (
         <>
           <h2>Pinned</h2>
@@ -79,7 +85,9 @@ export function Workspaces({
                 >
                   <Art id={[3, 0, 1][i % 3]} />
                   <b>{s.name}</b>
-                  <small>{s.count} songs</small>
+                  <small>
+                    {s.count} {s.count === 1 ? "song" : "songs"}
+                  </small>
                 </button>
               ))}
           </div>
@@ -89,12 +97,12 @@ export function Workspaces({
         All workspaces
       </Button>
       {spaces.map((s) => (
-        <div key={s.name} className="flex items-center flex-wrap gap-2">
+        <div key={s.name} className="workspace-row">
           <Button
             variant={active === s.name ? "default" : "secondary"}
             onClick={() => select(s.name)}
           >
-            {s.name} · {s.count} songs
+            {s.name} · {s.count} {s.count === 1 ? "song" : "songs"}
           </Button>
           <small>Last edited {new Date(s.edited).toLocaleString()}</small>
           <Button variant="ghost" onClick={() => update(s.name, !s.pinned)}>
@@ -102,7 +110,7 @@ export function Workspaces({
           </Button>
         </div>
       ))}
-    </details>
+    </section>
   );
 }
 export function Share({
@@ -116,43 +124,44 @@ export function Share({
   return (
     <ToolDialog title="Share" label="Share">
       <div className="flex flex-wrap items-center gap-3 py-3">
-        <select
-          aria-label="Link visibility"
+        <SongCard song={song} subtitle="Studio" />
+        <Choices
+          items={{ private: "Private", link: "Anyone with the link" }}
           value={song.share_key ? "link" : "private"}
-          onChange={(e) => {
+          onChange={(value) => {
             set(false);
-            change({ share: e.target.value === "link" });
+            change({ share: value === "link" });
           }}
-        >
-          <option value="private">Private</option>
-          <option value="link">Anyone with the link</option>
-        </select>
-        {song.share_key && (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={song.downloads}
-                onChange={(e) => change({ downloads: e.target.checked })}
-              />{" "}
-              Allow downloads
-            </label>
-            <Button
-              onClick={async () => {
-                await navigator.clipboard.writeText(
-                  location.origin + "/listen/" + song.share_key,
-                );
-                set(true);
-              }}
-            >
-              {copied ? "Copied" : "Copy link"}
-            </Button>
-          </>
-        )}
+        />
+        <>
+          <label>
+            <input
+              type="checkbox"
+              disabled={!song.share_key}
+              checked={song.downloads}
+              onChange={(e) => change({ downloads: e.target.checked })}
+            />{" "}
+            Allow downloads
+          </label>
+          <Button
+            disabled={!song.share_key}
+            onClick={async () => {
+              await navigator.clipboard.writeText(
+                location.origin + "/listen/" + song.share_key,
+              );
+              set(true);
+            }}
+          >
+            {copied ? "Copied" : "Copy link"}
+          </Button>
+        </>
       </div>
     </ToolDialog>
   );
 }
+export const RecentContext = createContext<(song?: SavedSong) => void>(
+  () => {},
+);
 const QueueContext = createContext<(song: SavedSong) => void>(() => {});
 export function useEnqueue() {
   return useContext(QueueContext);
@@ -163,17 +172,25 @@ export function Playback({ children }: { children: React.ReactNode }) {
 }
 function Player({ children }: { children: React.ReactNode }) {
   const [items, set] = useState<SavedSong[]>([]);
+  const [recent, cache] = useState<SavedSong>();
   return (
     <QueueContext.Provider value={(song) => set((prev) => [...prev, song])}>
-      {children}
-      <Queue items={items} set={set} />
+      <RecentContext.Provider value={cache}>{children}</RecentContext.Provider>
+      <Queue
+        key={items.length ? "queue" : "preview"}
+        items={items.length ? items : recent ? [recent] : []}
+        set={set}
+        preview={!items.length}
+      />
     </QueueContext.Provider>
   );
 }
 function Queue({
+  preview,
   items,
   set,
 }: {
+  preview: boolean;
   items: SavedSong[];
   set: (songs: SavedSong[]) => void;
 }) {
@@ -214,7 +231,8 @@ function Queue({
         <audio
           key={index + current.id}
           ref={audio}
-          autoPlay
+          preload="none"
+          autoPlay={!preview}
           loop={repeat}
           src={"/api/songs/" + current.id}
           onLoadedMetadata={(e) => {
@@ -306,11 +324,12 @@ function Queue({
             </button>
           </header>
           <h3>Playing now</h3>
-          <b>{current.name}</b>
+          <SongCard song={current} subtitle="Playing" />
           <header>
             <h3>Up next</h3>
             <Button
               variant="ghost"
+              disabled={index + 1 === items.length}
               onClick={() => set(items.slice(0, index + 1))}
             >
               Clear

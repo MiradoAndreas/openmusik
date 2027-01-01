@@ -346,12 +346,13 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
               />
             </section>
           )}
-          {landing ? (
-            <h2>What do you want to hear?</h2>
-          ) : (
-            <h3>{withLyrics ? "Styles" : "Song Description"}</h3>
-          )}
+          {landing && <h2>What do you want to hear?</h2>}
           <div className="prompt">
+            {!landing && (
+              <h3 className="mb-3">
+                {withLyrics ? "Styles" : "Song Description"}
+              </h3>
+            )}
             <Textarea
               ref={editor}
               aria-label="Song description"
@@ -374,22 +375,25 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
               >
                 <Sparkles /> Inspire me
               </Button>
-              <label>
-                <Switch
-                  checked={instrumental}
-                  onCheckedChange={setInstrumental}
-                />{" "}
-                Instrumental
-              </label>
+              {landing ? (
+                <label>
+                  <Switch
+                    checked={instrumental}
+                    onCheckedChange={setInstrumental}
+                  />{" "}
+                  Instrumental
+                </label>
+              ) : (
+                <small>
+                  {text.length} / {promptLimit}
+                </small>
+              )}
             </div>
           </div>
           {!landing && (
             <section>
               <header>
                 <h3>Inspiration</h3>
-                <small>
-                  {text.length} / {promptLimit}
-                </small>
               </header>
               <div className="flex gap-2 flex-wrap">
                 {[
@@ -430,6 +434,13 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
             </header>
           ) : (
             <>
+              <label>
+                Instrumental
+                <Switch
+                  checked={instrumental}
+                  onCheckedChange={setInstrumental}
+                />
+              </label>
               <div className="row">
                 {audio}
                 <Settings apply={configure} />
@@ -468,36 +479,50 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
       </form>
       <div className={landing ? "home-status" : "songs"}>
         {busy && (
-          <header role="status">
-            <span>
-              {job ? (
-                <SongProgress key={job.id} job={job} finish={finish} />
-              ) : (
-                "Submitting your song."
-              )}{" "}
-              Keep this page open.
-            </span>
-            {job && (
-              <Button
-                onClick={async () => {
-                  const r = await fetch("/api/stop", {
-                    method: "POST",
-                    body: JSON.stringify({ id: job.id }),
-                  });
-                  setError(
-                    r.ok
-                      ? "Stopping after the current take."
-                      : "Could not stop generation.",
-                  );
-                }}
-              >
-                Stop generation
+          <>
+            {Array.from({ length: pair ? 2 : 1 }, (_, i) => (
+              <article className="song" key={i}>
+                <span className="pending">
+                  <Music2 />
+                </span>
+                <div className="min-w-0 grow">
+                  <b className="truncate block">{title || prompt}</b>
+                  <small>Generating version {i + 1}…</small>
+                </div>
+                <progress aria-label="Generating" className="w-1/3" />
+              </article>
+            ))}
+            <header className="my-4" role="status">
+              <span>
+                {job ? (
+                  <SongProgress key={job.id} job={job} finish={finish} />
+                ) : (
+                  "Submitting your song."
+                )}{" "}
+                Keep this page open.
+              </span>
+              {job && (
+                <Button
+                  onClick={async () => {
+                    const r = await fetch("/api/stop", {
+                      method: "POST",
+                      body: JSON.stringify({ id: job.id }),
+                    });
+                    setError(
+                      r.ok
+                        ? "Stopping after the current take."
+                        : "Could not stop generation.",
+                    );
+                  }}
+                >
+                  Stop generation
+                </Button>
+              )}
+              <Button variant="secondary" onClick={stopWaiting}>
+                Stop waiting
               </Button>
-            )}
-            <Button variant="secondary" onClick={stopWaiting}>
-              Stop waiting
-            </Button>
-          </header>
+            </header>
+          </>
         )}
         {error && busy && <p role="status">{error}</p>}
         {error && !busy && (
@@ -509,11 +534,12 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
           >
             <DialogContent className="overlay" aria-describedby={undefined}>
               <DialogTitle>Generation interrupted</DialogTitle>
-              <p role="alert" className="mt-4 text-orange-200">
-                {error}{" "}
+              <p role="alert" className="grid gap-6">
+                {error}
                 {!busy && (
-                  <>
+                  <span className="row justify-end">
                     <Button
+                      variant="secondary"
                       onClick={() => {
                         setError("");
                         editor.current?.focus();
@@ -529,13 +555,12 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
                         Try again
                       </Button>
                     )}
-                  </>
+                  </span>
                 )}
               </p>
             </DialogContent>
           </Dialog>
         )}
-        {!landing && <h2>My Workspace</h2>}
         {!landing && (
           <SavedSongs
             latest={latest}

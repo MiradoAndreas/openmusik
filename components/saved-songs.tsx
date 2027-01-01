@@ -63,8 +63,9 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/workspaces", { signal: controller.signal })
-      .then((r) => r.json())
-      .then(setSpaces)
+      .then(async (r) => {
+        if (r.ok && !controller.signal.aborted) setSpaces(await r.json());
+      })
       .catch(() => {});
     fetch("/api/songs", { signal: controller.signal })
       .then(async (r) => {
@@ -118,24 +119,34 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
       );
     return (
       <section className="grid gap-5 min-w-0">
-        <select
-          aria-label="Studio song"
-          value={current.id}
-          onChange={(event) => openStudio(event.target.value)}
-        >
-          {available.map((song) => (
-            <option key={song.id} value={song.id}>
-              {song.name}
-            </option>
-          ))}
-        </select>
         <Studio
+          selector={
+            <div className="row">
+              <Art />{" "}
+              <select
+                aria-label="Studio song"
+                value={current.id}
+                onChange={(event) => openStudio(event.target.value)}
+              >
+                {available.map((song) => (
+                  <option key={song.id} value={song.id}>
+                    {song.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          }
+          share={
+            <Share
+              song={current}
+              change={(change) => edit(current.id, change)}
+            />
+          }
           key={current.id}
           song={current}
           versions={available.filter((song) => song.family === current.family)}
           refresh={() => refresh((n) => n + 1)}
         />
-        <Share song={current} change={(change) => edit(current.id, change)} />
       </section>
     );
   }
@@ -162,21 +173,16 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   const workspace = screen === "workspaces";
   const tools = (
     <Workspaces
-      expanded={workspace}
       spaces={spaces}
       setSpaces={setSpaces}
       select={setSpace}
       active={space}
     />
   );
+  if (workspace && !space) return tools;
   const list = (
     <section className={library ? "songs" : "min-w-0"}>
-      {workspace && (
-        <>
-          <h1>Workspaces</h1>
-          {tools}
-        </>
-      )}
+      {workspace && <>{tools}</>}
       {trash ? (
         <>
           <h1>Trash</h1>
@@ -185,7 +191,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
       ) : (
         <>
           <header>
-            {library ? <h2>Library</h2> : <b>{space || "All workspaces"}</b>}
+            <h2>{library ? "Library" : space || "My Workspace"}</h2>
             <select
               aria-label="Sort songs"
               value={sort}
@@ -298,10 +304,15 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
     <section className="details" key={s.id}>
       <Art id={visible.indexOf(s) % 7} />
       <h2>{s.name}</h2>
-      <p className="whitespace-pre-wrap break-words">{s.prompt}</p>
-      <Link className="font-bold" href={"/studio?song=" + s.id}>
-        Open in Studio
-      </Link>
+      <p className="whitespace-pre-wrap break-words">
+        {s.prompt.split("Sing these lyrics:")[0]}
+      </p>
+      <div className="row">
+        <Button asChild>
+          <Link href={"/studio?song=" + s.id}>Open in Studio</Link>
+        </Button>
+        <Share song={s} change={(change) => edit(s.id, change)} />
+      </div>
       <div className="flex flex-wrap gap-3 items-center">
         <select
           aria-label="Move to workspace"
@@ -316,11 +327,14 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
           Add to play queue
         </Button>
       </div>
-      <details>
-        <summary>Styles and lyrics</summary>
-        <p className="whitespace-pre-wrap">{s.prompt}</p>
-      </details>
-      <Share song={s} change={(change) => edit(s.id, change)} />
+      {s.prompt.includes("Sing these lyrics:") && (
+        <>
+          <h3>Lyrics</h3>
+          <p className="whitespace-pre-wrap">
+            {s.prompt.split("Sing these lyrics:")[1]}
+          </p>
+        </>
+      )}
       <div className="flex gap-2 flex-wrap items-center">
         <a href={"/api/songs/" + s.id} download={s.name + ".mp3"}>
           MP3
