@@ -936,3 +936,14 @@ meter::-webkit-meter-optimum-value {
     right: 8px;
   }
 }
+
+body:has(.creator) {
+  grid-template-rows: minmax(0, 1fr) 0;
+}
+body:has(.creator) footer {display:none}
+.creator header {flex-wrap:wrap;gap:10px}
+.creator .sounds button {min-width:0;cursor:pointer}
+.creator .sounds button:hover {color:var(--hot)}
+@media(max-width:740px){
+.creator .sounds {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
