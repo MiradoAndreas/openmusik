@@ -1,4 +1,4 @@
-# OpenMusik
+# OpenMusic
 
 Next.js App Router starter with TypeScript and ESLint. Tested with Node.js 24.
 

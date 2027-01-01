@@ -1,16 +1,18 @@
-import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import "@fontsource-variable/inter/index.css";
 import "./globals.css";
-
-export const metadata: Metadata = {
-  title: "OpenMusik",
-  description: "Create music and songs with AI.",
+import { Navigation, Player } from "@/components/shell";
+export const metadata = {
+  title: "OpenMusic",
+  description: "Create, arrange and organize songs.",
 };
-
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className="dark">
+      <body>
+        <Navigation />
+        <main>{children}</main>
+        <Player />
+      </body>
     </html>
   );
 }
