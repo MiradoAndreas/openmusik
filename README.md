@@ -79,11 +79,28 @@ uv pip install --python .venv/bin/python -r scripts/requirements.txt
 Set DEMUCS_PYTHON for an alternate virtual environment. Include the scripts
 directory in your server image. Run the worker from the current checkout with
 the environment file and restart older dev workers before testing. The production
-worker image needs FFmpeg for Extend and Replace. Separation is CPU-intensive
+worker build includes FFmpeg for drum mixing, Extend and Replace. Separation is CPU-intensive
 and synchronous, with temporary local files. Use a long-running server with
 enough memory for decoded audio, model weights and the returned ZIP.
 
+### Beatbox drums
+
+In Create, choose Import audio → Beatbox drums. Record a steady pattern or
+upload a clip, then choose Generate drums. Preview the synthesized loop in
+Create and enter a song description. Remove detaches the loop without deleting
+it. Choose Use drum loop in the library to attach it again.
+
+The renderer estimates a pulse and maps distinct attacks to kick, snare or
+hi-hat. The worker requests a backing track at that tempo and mixes the loop
+into each take. The provider may drift from the requested tempo. Run
+`TEST_AUDIO=1 npm test` to exercise the renderer and mixer locally.
+
 ### Design coverage
+
+Frame Z0Inw in OpenMusik.pen maps the import and preview controls to the
+Suno creation and playback flow below. This change covers percussion only.
+Voice cloning and full-song style transfer are outside the beatbox workflow.
+
 
 The implementation map is frame dusPl in OpenMusik.pen. Public Mobbin
 references describe the surrounding Suno flows, not each individual editor.

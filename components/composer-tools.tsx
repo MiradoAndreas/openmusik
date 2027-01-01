@@ -133,7 +133,8 @@ export function Lyrics({
     save(text);
   }
   function addSection(name: string) {
-    const next = lyrics.trimEnd() + (lyrics.trim() ? "\n\n" : "") + "[" + name + "]\n";
+    const next =
+      lyrics.trimEnd() + (lyrics.trim() ? "\n\n" : "") + "[" + name + "]\n";
     if (next.length > 2000) {
       report("This section would exceed 2,000 characters.");
       return;
@@ -211,8 +212,8 @@ export function Lyrics({
         disabled={!prompt.trim() && !lyrics.trim()}
         onClick={() => write(change, report)}
       >
-        {writing ? "Writing…" : lyrics ? "Rewrite" : "Write with AI"} · up to
-        12 credits
+        {writing ? "Writing…" : lyrics ? "Rewrite" : "Write with AI"} · up to 12
+        credits
       </Button>
       {message && <p role="status">{message}</p>}
     </fieldset>
@@ -225,7 +226,7 @@ export function ImportAudio({
 }) {
   const [open, show] = useState(false);
   const [file, set] = useState<Blob>();
-  const [mode, select] = useState("Inspiration");
+  const [mode, select] = useState("Beatbox drums");
   const [allowed, permit] = useState(false);
   const [message, report] = useState("");
   const [busy, wait] = useState(false);
@@ -269,7 +270,11 @@ export function ImportAudio({
     try {
       const r = await fetch(
         "/api/studio?mode=import" +
-          (mode === "Cover" ? "&cover=1" : "") +
+          (mode === "Beatbox drums"
+            ? "&drums=1"
+            : mode === "Cover"
+              ? "&cover=1"
+              : "") +
           "&name=" +
           encodeURIComponent(file instanceof File ? file.name : "Recording"),
         { method: "POST", body: file },
@@ -277,14 +282,23 @@ export function ImportAudio({
       if (!r.ok) throw Error();
       const song = await r.json();
       done(mode, song.id, song.prompt);
+      if (mode === "Beatbox drums") {
+        show(false);
+        report("");
+        return;
+      }
       report(
         "Saved in your library. " +
           (mode === "Extend"
             ? "Open Studio to extend the recording."
-            : "Audio characteristics added to your prompt."),
+            : "Your piano cover is ready."),
       );
     } catch {
-      report("Unable to import. Use audio under 30 MB.");
+      report(
+        mode === "Beatbox drums"
+          ? "Try a clearer beat with distinct hits under 30 MB."
+          : "Unable to import. Use audio under 30 MB.",
+      );
     } finally {
       wait(false);
     }
@@ -320,10 +334,16 @@ export function ImportAudio({
         <audio ref={player} controls hidden={!file} />
         <b>Use as</b>
         <Options
-          items={["Inspiration", "Extend", "Cover"]}
+          items={["Beatbox drums", "Extend", "Cover"]}
           value={mode}
           choose={select}
         />
+        {mode === "Beatbox drums" && (
+          <small>
+            Beatbox a short, steady rhythm. Turn your hits into a kick, snare
+            and hi-hat loop for your song.
+          </small>
+        )}
         {mode === "Cover" && (
           <small>
             Render a piano cover from the strongest notes in your recording.
@@ -342,7 +362,11 @@ export function ImportAudio({
           disabled={!allowed || !file || busy || recording}
           onClick={upload}
         >
-          {busy ? "Importing…" : "Add audio"}
+          {busy
+            ? "Importing…"
+            : mode === "Beatbox drums"
+              ? "Generate drums"
+              : "Add audio"}
         </Button>
         {message}
       </div>

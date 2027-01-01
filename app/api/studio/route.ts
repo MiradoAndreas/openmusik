@@ -22,7 +22,11 @@ export async function POST(req: Request) {
         "mp3",
       );
       const key = crypto.randomUUID();
-      const analysis = await analyze(audio, url.searchParams.has("cover"));
+      const drums = url.searchParams.has("drums");
+      const analysis = await analyze(
+        audio,
+        drums ? "drums" : url.searchParams.has("cover"),
+      );
       await storage.put(key, analysis.cover ?? audio);
       return Response.json(
         await saveSong({
@@ -30,10 +34,13 @@ export async function POST(req: Request) {
           id: key,
           name:
             (url.searchParams.get("name")?.slice(0, 120) || "Recording") +
-            (analysis.cover ? " · Piano cover" : ""),
+            (drums ? " · Drums" : analysis.cover ? " · Piano cover" : ""),
           prompt: analysis.description,
-          seconds: Math.max(1, Math.round(audio.length / 40000)),
-          instrumental: false,
+          seconds: Math.max(
+            1,
+            Math.round(analysis.seconds ?? audio.length / 40000),
+          ),
+          instrumental: drums,
         }),
       );
     }

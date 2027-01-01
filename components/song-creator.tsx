@@ -5,6 +5,7 @@ import { DurationSelect } from "./music-select";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { ToolDialog } from "./tool-dialog";
 import { NotebookPen } from "lucide-react";
+import { drumTempo } from "@/lib/music";
 import { Settings, Lyrics, ImportAudio } from "./composer-tools";
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -52,6 +53,7 @@ const sounds = [
 
 const pendingKey = "openmusik.pendingSong";
 type Draft = {
+  drumId?: string;
   settings?: string;
   pair?: boolean;
   prompt: string;
@@ -196,7 +198,9 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
   const withLyrics = useLyrics && !instrumental;
   const [pair, setPair] = useState(false);
   const [settings, configure] = useState("");
+  const [drumId, attachDrums] = useState<string>();
   const draft = {
+    drumId,
     settings,
     pair,
     prompt,
@@ -237,6 +241,7 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
 
   function resume(draft: Draft) {
     if (request.current) return;
+    attachDrums(draft.drumId);
     configure(draft.settings ?? "");
     setPair(!!draft.pair);
     setPrompt(draft.prompt);
@@ -266,6 +271,7 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
           seconds,
           instrumental,
           pair: draft.pair,
+          drumId: draft.drumId,
         }),
       });
       const data = await response.json();
@@ -303,7 +309,8 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
     <ImportAudio
       done={(mode, id, description) => {
         setLanding(false);
-        setPrompt(description);
+        if (mode === "Beatbox drums") attachDrums(id);
+        else setPrompt(description);
         window.dispatchEvent(new Event("songs-changed"));
         if (mode === "Extend") router.push("/studio?extend=" + id);
       }}
@@ -434,6 +441,28 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
                 )}
               </div>
             </div>
+            {drumId && (
+              <div className="grid gap-2">
+                <div className="row">
+                  Drum loop
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => attachDrums(undefined)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+                <audio
+                  controls
+                  loop
+                  aria-label="Drum loop"
+                  className="w-full"
+                  src={"/api/songs/" + drumId}
+                />
+              </div>
+            )}
             {!landing && (
               <section>
                 <header>
@@ -608,6 +637,11 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
               latest={latest}
               busy={busy}
               reuse={(song) => {
+                if (song.instrumental && drumTempo(song.prompt)) {
+                  setLanding(false);
+                  attachDrums(song.id);
+                  return;
+                }
                 setPrompt(song.prompt);
                 setLyrics("");
                 setUseLyrics(false);

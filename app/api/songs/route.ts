@@ -50,6 +50,7 @@ export async function POST(request: Request) {
         orgId,
         pair: body.pair,
         edit: body.edit,
+        drumId: body.drumId,
         name:
           ("title" in body &&
             typeof body.title === "string" &&

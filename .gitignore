@@ -13,3 +13,5 @@ next-env.d.ts
 .trigger
 .venv
 .om-env/
+
+__pycache__/

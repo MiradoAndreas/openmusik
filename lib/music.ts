@@ -3,6 +3,7 @@ export const model = "elevenlabs/music-v2.5";
 export const promptLimit = 2000;
 
 export type SongRequest = {
+  drumId?: string;
   edit?: { id: string; from: number; to: number; extend: boolean };
   pair?: boolean;
   prompt: string;
@@ -14,6 +15,10 @@ export function isSongRequest(value: unknown): value is SongRequest {
   if (!value || typeof value !== "object") return false;
   const song = value as Partial<SongRequest>;
   return (
+    (song.drumId === undefined ||
+      (!song.edit &&
+        typeof song.drumId === "string" &&
+        /^[a-f0-9-]{36}$/.test(song.drumId))) &&
     (song.edit === undefined ||
       (!!song.edit &&
         typeof song.edit.id === "string" &&
@@ -38,4 +43,8 @@ export function isSongRequest(value: unknown): value is SongRequest {
 // $0.0025 per second × 1.20 × 1,000 credits per dollar.
 export function price(seconds: number, pair = false) {
   return seconds * 3 * (pair ? 2 : 1);
+}
+
+export function drumTempo(prompt: string) {
+  return /^Beatbox drums · (\d{2,3}) BPM$/.exec(prompt)?.[1];
 }

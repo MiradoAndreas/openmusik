@@ -7,6 +7,14 @@ import numpy as np
 rate = 12000
 raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", sys.argv[2], "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"])
 audio = np.frombuffer(raw, dtype="<f4")
+if sys.argv[1] == "drums":
+    from drums import render
+    loop, bpm = render(audio, rate)
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(rate),
+                    "-ac", "1", "-i", "-", "-ar", "48000", "-ac", "2",
+                    "-b:a", "320k", "cover.mp3"], input=loop.tobytes(), check=True)
+    print(json.dumps({"tempo": bpm, "seconds": len(loop)/rate}))
+    sys.exit()
 frames = audio[:len(audio)//120*120].reshape(-1,120)
 energy = np.sqrt((frames**2).mean(1))
 onsets = np.maximum(0, np.diff(energy))

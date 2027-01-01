@@ -10,6 +10,7 @@ export async function renderAudio(
   bytes: Uint8Array,
   mode: "wav" | "mp3" | "2" | "6",
   edit?: { take: Uint8Array; from: number; to: number; extend: boolean },
+  drums?: Uint8Array,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "openmusik-"));
   const path = (name: string) => join(cwd, name);
@@ -39,7 +40,17 @@ export async function renderAudio(
       "-i",
       "source.mp3",
     ];
-    if (edit) {
+    if (drums) {
+      await writeFile(path("drums.mp3"), drums);
+      args.push(
+        "-i",
+        "drums.mp3",
+        "-filter_complex",
+        "[1:a]aloop=loop=-1:size=30000000[beat];[0:a][beat]amix=inputs=2:duration=first:weights=1 0.72:normalize=0,alimiter=limit=0.95:latency=1[out]",
+        "-map",
+        "[out]",
+      );
+    } else if (edit) {
       await writeFile(path("take.mp3"), edit.take);
       const { from, to, extend } = edit;
       const parts = extend
@@ -83,7 +94,10 @@ export async function renderAudio(
   }
 }
 
-export async function analyze(bytes: Uint8Array, cover = false) {
+export async function analyze(
+  bytes: Uint8Array,
+  cover: boolean | "drums" = false,
+) {
   const cwd = await mkdtemp(join(tmpdir(), "openmusik-analysis-"));
   try {
     const input = join(cwd, "input.mp3");
@@ -92,15 +106,19 @@ export async function analyze(bytes: Uint8Array, cover = false) {
       process.env.DEMUCS_PYTHON || join(process.cwd(), ".venv/bin/python"),
       [
         join(process.cwd(), "scripts/analyze.py"),
-        cover ? "cover" : "info",
+        cover === "drums" ? "drums" : cover ? "cover" : "info",
         input,
       ],
       { cwd, timeout: 90000 },
     );
     const info = JSON.parse(stdout);
     return {
+      seconds: info.seconds,
       peaks: info.peaks,
-      description: info.tempo + " BPM, " + info.key,
+      description:
+        cover === "drums"
+          ? "Beatbox drums · " + info.tempo + " BPM"
+          : info.tempo + " BPM, " + info.key,
       cover: cover ? await readFile(join(cwd, "cover.mp3")) : undefined,
     };
   } finally {

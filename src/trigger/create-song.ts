@@ -1,5 +1,5 @@
 import { credit, debit } from "@/lib/ledger";
-import { price } from "@/lib/music";
+import { price, drumTempo } from "@/lib/music";
 import { renderAudio } from "@/lib/audio";
 import { database, saveSong } from "@/lib/song-db";
 import { songStorage } from "@/lib/song-storage";
@@ -41,6 +41,18 @@ export const createSong = task({
       throw new Error("Invalid song request.");
 
     const storage = songStorage();
+    let drums: Uint8Array | undefined;
+    let tempo: string | undefined;
+    if (body.drumId) {
+      const [loop] =
+        await database()`select prompt from songs where owner_id=${body.orgId} and id::text=${body.drumId} and not trashed and instrumental`;
+      tempo = loop && drumTempo(loop.prompt);
+      if (!tempo) throw Error("Drum loop unavailable");
+      drums = await (
+        await storage.get(body.drumId, null)
+      ).Body?.transformToByteArray();
+      if (!drums?.length) throw Error("Missing drums");
+    }
     const edit = body.edit;
     const source = edit
       ? (
@@ -80,7 +92,13 @@ export const createSong = task({
         metadata.set("step", "Composing take " + i + " of " + takes);
         const { audio } = await generateSpeech({
           model,
-          text: body.prompt.trim(),
+          text:
+            body.prompt.trim() +
+            (tempo
+              ? "\nStart on beat one at " +
+                tempo +
+                " BPM. Leave out percussion."
+              : ""),
           maxRetries: 0,
           abortSignal: signal,
           providerOptions: {
@@ -94,8 +112,9 @@ export const createSong = task({
         const id = crypto.randomUUID();
         if (!audio.uint8Array.length) throw new Error("Empty audio");
         remaining -= price(body.seconds);
-        const bytes =
-          edit && original
+        const bytes = drums
+          ? await renderAudio(audio.uint8Array, "mp3", undefined, drums)
+          : edit && original
             ? await renderAudio(original, "mp3", {
                 ...edit,
                 take: audio.uint8Array,

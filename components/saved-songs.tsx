@@ -1,4 +1,5 @@
 "use client";
+import { drumTempo } from "@/lib/music";
 import { NameDialog } from "./tool-dialog";
 import { ScrollArea } from "./ui/scroll-area";
 
@@ -423,13 +424,17 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
                   onClick={() => reuse(s)}
                 >
                   <Repeat />
-                  Reuse prompt
+                  {s.instrumental && drumTempo(s.prompt)
+                    ? "Use drum loop"
+                    : "Reuse prompt"}
                 </Button>
               ) : (
                 <Button asChild variant="ghost" size="sm">
                   <Link href={"/create?reuse=" + s.id}>
                     <Repeat />
-                    Reuse prompt
+                    {s.instrumental && drumTempo(s.prompt)
+                      ? "Use drum loop"
+                      : "Reuse prompt"}
                   </Link>
                 </Button>
               )}
