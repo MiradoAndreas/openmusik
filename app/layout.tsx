@@ -12,13 +12,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     <html lang="en" className="dark">
       <body>
         <ClerkProvider>
-          <Navigation />
-          <Playback>
-            <main>
-              <TeamPicker />
-              {children}
-            </main>
-          </Playback>
+          <div className="app-shell">
+            <Navigation />
+            <Playback>
+              <main>
+                <TeamPicker />
+                {children}
+              </main>
+            </Playback>
+          </div>
         </ClerkProvider>
       </body>
     </html>

@@ -1,4 +1,6 @@
 "use client";
+import { ToolDialog } from "./tool-dialog";
+import { Upload, SlidersHorizontal } from "lucide-react";
 import { useAuth } from "@clerk/nextjs";
 import { useState, useRef, useEffect } from "react";
 import { Button } from "./ui/button";
@@ -6,10 +8,19 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 const defaults = { voice: "Auto", style: 75, weird: 35, exclude: "" };
 export function Settings({ apply }: { apply: (text: string) => void }) {
+  const [open, show] = useState(false);
   const [config, set] = useState(defaults);
   return (
-    <details>
-      <summary>Generation settings</summary>
+    <ToolDialog
+      title="Generation settings"
+      label={
+        <>
+          <SlidersHorizontal /> Settings
+        </>
+      }
+      open={open}
+      onOpenChange={show}
+    >
       <div className="grid gap-4 p-4 bg-black/20 rounded-xl">
         <label>
           Vocal preference{" "}
@@ -52,7 +63,7 @@ export function Settings({ apply }: { apply: (text: string) => void }) {
           </Button>
           <Button
             type="button"
-            onClick={(e) => {
+            onClick={() => {
               apply(
                 [
                   config.voice === "Auto" ? "" : config.voice + " vocals",
@@ -63,14 +74,14 @@ export function Settings({ apply }: { apply: (text: string) => void }) {
                   .filter(Boolean)
                   .join(". "),
               );
-              e.currentTarget.closest("details")?.removeAttribute("open");
+              show(false);
             }}
           >
             Apply
           </Button>
         </div>
       </div>
-    </details>
+    </ToolDialog>
   );
 }
 export function Lyrics({
@@ -191,6 +202,7 @@ export function ImportAudio({
 }: {
   done: (mode: string, id: string, description: string) => void;
 }) {
+  const [open, show] = useState(false);
   const [file, set] = useState<Blob>();
   const [mode, select] = useState("Inspiration");
   const [allowed, permit] = useState(false);
@@ -200,11 +212,11 @@ export function ImportAudio({
   const recorder = useRef<MediaRecorder | null>(null);
   const player = useRef<HTMLAudioElement>(null);
   useEffect(() => {
-    if (!file || !player.current) return;
+    if (!open || !file || !player.current) return;
     const url = URL.createObjectURL(file);
     player.current.src = url;
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [file, open]);
   useEffect(
     () => () => recorder.current?.stream.getTracks().forEach((t) => t.stop()),
     [],
@@ -257,8 +269,18 @@ export function ImportAudio({
     }
   }
   return (
-    <details>
-      <summary>Import audio</summary>
+    <ToolDialog
+      title="Import audio"
+      label={
+        <>
+          <Upload /> Import audio
+        </>
+      }
+      open={open}
+      onOpenChange={(v) => {
+        if (!recording && !busy) show(v);
+      }}
+    >
       <div className="grid gap-3 p-4 rounded-xl bg-white/5">
         <label>
           Upload file
@@ -305,6 +327,6 @@ export function ImportAudio({
         </Button>
         {message}
       </div>
-    </details>
+    </ToolDialog>
   );
 }

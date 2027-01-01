@@ -1,5 +1,7 @@
 "use client";
 import { Workspaces, Share, useEnqueue } from "./library-tools";
+import { Heart, Download, Ellipsis, Search, Play } from "lucide-react";
+import { Art } from "./shared";
 import Link from "next/link";
 import { Studio } from "./studio";
 import { useAuth } from "@clerk/nextjs";
@@ -137,175 +139,231 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
       </section>
     );
   }
-  return (
-    <section className="grid gap-4 mt-6" aria-label="Team library">
-      <h2>
-        {screen === "workspaces"
-          ? "Workspaces"
-          : filter === "Trash"
-            ? "Trash"
-            : "Team library"}
-      </h2>
-
-      <Workspaces
-        expanded={screen === "workspaces"}
-        spaces={spaces}
-        setSpaces={setSpaces}
-        select={setSpace}
-        active={space}
-      />
-      {filter === "Trash" && <p>Deleted songs stay here for 30 days.</p>}
-      <Input
-        aria-label="Search songs"
-        placeholder="Search songs"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <select
-          aria-label="Sort songs"
-          value={sort}
-          onChange={(e) => order(e.target.value)}
-        >
-          {["Newest", "Oldest", "Title"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filters"
-          value={kind}
-          onChange={(e) => filterKind(e.target.value)}
-        >
-          {["All songs", "Instrumental", "Vocals"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        {["All", "Favorites", "Trash"].map((f) => (
-          <Button
-            key={f}
-            variant={filter === f ? "default" : "secondary"}
-            onClick={() => setFilter(f)}
-          >
-            {f}
-          </Button>
-        ))}
-      </div>
+  const visible = songs
+    .filter(
+      (s) =>
+        (!space || s.workspace === space) &&
+        s.trashed === (filter === "Trash") &&
+        (filter !== "Favorites" || s.favorite) &&
+        (kind === "All songs" ||
+          s.instrumental === (kind === "Instrumental")) &&
+        (s.name + " " + s.prompt).toLowerCase().includes(query.toLowerCase()),
+    )
+    .sort((a, b) =>
+      sort === "Title"
+        ? a.name.localeCompare(b.name)
+        : a.created_at.localeCompare(b.created_at) *
+          (sort === "Newest" ? -1 : 1),
+    );
+  const active =
+    visible.find((song) => song.id === (studio || selected)) ?? visible[0];
+  const library = screen === "library";
+  const trash = filter === "Trash";
+  const workspace = screen === "workspaces";
+  const tools = (
+    <Workspaces
+      expanded={workspace}
+      spaces={spaces}
+      setSpaces={setSpaces}
+      select={setSpace}
+      active={space}
+    />
+  );
+  const list = (
+    <section className={library ? "songs" : "min-w-0"}>
+      {workspace && (
+        <>
+          <h1>Workspaces</h1>
+          {tools}
+        </>
+      )}
+      {trash ? (
+        <>
+          <h1>Trash</h1>
+          <p className="my-6">Deleted songs stay here for 30 days.</p>
+        </>
+      ) : (
+        <>
+          <header>
+            {library ? <h2>Library</h2> : <b>{space || "All workspaces"}</b>}
+            <select
+              aria-label="Sort songs"
+              value={sort}
+              onChange={(e) => order(e.target.value)}
+            >
+              {["Newest", "Oldest", "Title"].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+          </header>
+          <div className="row search">
+            <div className="entry">
+              <Search />
+              <Input
+                type="search"
+                aria-label="Search songs"
+                placeholder="Search songs"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <select
+              aria-label="Filters"
+              value={kind}
+              onChange={(e) => filterKind(e.target.value)}
+            >
+              {["All songs", "Instrumental", "Vocals"].map((v) => (
+                <option key={v} value={v}>
+                  {v === "All songs" ? "Filters" : v}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant={filter === "Favorites" ? "default" : "secondary"}
+              onClick={() =>
+                setFilter(filter === "Favorites" ? "All" : "Favorites")
+              }
+            >
+              <Heart />
+              Liked
+            </Button>
+          </div>
+        </>
+      )}
       {failed && (
         <p role="alert">Could not update the library. Refresh to retry.</p>
       )}
-      {songs
-        .filter(
-          (s) =>
-            (!space || s.workspace === space) &&
-            s.trashed === (filter === "Trash") &&
-            (filter !== "Favorites" || s.favorite) &&
-            (kind === "All songs" ||
-              s.instrumental === (kind === "Instrumental")) &&
-            (s.name + " " + s.prompt)
-              .toLowerCase()
-              .includes(query.toLowerCase()),
-        )
-        .sort((a, b) =>
-          sort === "Title"
-            ? a.name.localeCompare(b.name)
-            : a.created_at.localeCompare(b.created_at) *
-              (sort === "Newest" ? -1 : 1),
-        )
-        .map((s) => (
-          <article key={s.id} className="grid gap-3 rounded-2xl bg-white/5 p-4">
-            <header>
-              <b className="break-all">{s.name}</b>
+      {visible.map((s, i) => (
+        <article key={s.id} className="song">
+          <button
+            disabled={trash}
+            className="row min-w-0 flex-1 text-left"
+            onClick={() => openStudio(s.id)}
+          >
+            <Art id={i % 7} />
+            <div className="min-w-0">
+              <b className="block truncate">{s.name}</b>
+              <small className="block truncate">
+                {trash ? s.workspace : s.prompt}
+              </small>
+            </div>
+          </button>
+          {trash ? (
+            <>
+              <small>{s.days} days left</small>
+              <Button onClick={() => edit(s.id, { trashed: false })}>
+                Restore
+              </Button>
+            </>
+          ) : (
+            <>
               <small>
                 {Math.floor(s.seconds / 60)}:
                 {String(s.seconds % 60).padStart(2, "0")}
               </small>
-            </header>
-            {s.trashed ? (
-              <Button onClick={() => edit(s.id, { trashed: false })}>
-                {s.workspace} · {s.days} days left · Restore
-              </Button>
-            ) : (
-              <>
-                <div className="flex flex-wrap gap-3 items-center">
-                  <select
-                    aria-label="Move to workspace"
-                    value={s.workspace}
-                    onChange={(e) => edit(s.id, { workspace: e.target.value })}
-                  >
-                    {spaces.map((w) => (
-                      <option key={w.name}>{w.name}</option>
-                    ))}
-                  </select>
-                  <Button variant="secondary" onClick={() => enqueue(s)}>
-                    Add to play queue
-                  </Button>
-                  <Button
-                    onClick={() => openStudio(studio === s.id ? "" : s.id)}
-                  >
-                    {studio === s.id ? "Close Studio" : "Open in Studio"}
-                  </Button>
-                </div>
-                <details>
-                  <summary>Styles and lyrics</summary>
-                  <p className="whitespace-pre-wrap">{s.prompt}</p>
-                </details>
-                <Share song={s} change={(change) => edit(s.id, change)} />
-                {studio === s.id && (
-                  <Studio
-                    song={s}
-                    versions={songs.filter(
-                      (v) => v.family === s.family && !v.trashed,
-                    )}
-                    refresh={() => refresh((n) => n + 1)}
-                  />
-                )}
-                <audio
-                  className="w-full"
-                  controls
-                  preload="none"
-                  src={"/api/songs/" + s.id}
-                />
-                <div className="flex gap-2 flex-wrap items-center">
-                  <a href={"/api/songs/" + s.id} download={s.name + ".mp3"}>
-                    MP3
-                  </a>
-                  <Button
-                    variant="secondary"
-                    onClick={() => edit(s.id, { favorite: !s.favorite })}
-                  >
-                    {s.favorite ? "Unfavorite" : "Favorite"}
-                  </Button>
-                  {reuse ? (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => reuse(s)}
-                    >
-                      Reuse prompt
-                    </Button>
-                  ) : (
-                    <a href={"/create?reuse=" + s.id}>Reuse prompt</a>
-                  )}
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      const name = window.prompt("Rename", s.name)?.trim();
-                      if (name) void edit(s.id, { name });
-                    }}
-                  >
-                    Rename
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => edit(s.id, { trashed: true })}
-                  >
-                    Move to trash
-                  </Button>
-                </div>
-              </>
-            )}
-          </article>
-        ))}
+              <div className="row">
+                <button aria-label="Play or enqueue" onClick={() => enqueue(s)}>
+                  <Play />
+                </button>
+                <button
+                  aria-label="Like"
+                  aria-pressed={s.favorite}
+                  className={s.favorite ? "liked" : ""}
+                  onClick={() => edit(s.id, { favorite: !s.favorite })}
+                >
+                  <Heart />
+                </button>
+                <a
+                  aria-label="Download"
+                  href={"/api/songs/" + s.id}
+                  download={s.name + ".mp3"}
+                >
+                  <Download />
+                </a>
+                <button
+                  aria-label="More"
+                  onClick={() => openStudio(studio === s.id ? "" : s.id)}
+                >
+                  <Ellipsis />
+                </button>
+              </div>
+            </>
+          )}
+        </article>
+      ))}
+      {loaded && !visible.length && <p className="py-6">No songs here yet.</p>}
     </section>
+  );
+  const details = (s: SavedSong) => (
+    <section className="details" key={s.id}>
+      <Art id={visible.indexOf(s) % 7} />
+      <h2>{s.name}</h2>
+      <p className="whitespace-pre-wrap break-words">{s.prompt}</p>
+      <Link className="font-bold" href={"/studio?song=" + s.id}>
+        Open in Studio
+      </Link>
+      <div className="flex flex-wrap gap-3 items-center">
+        <select
+          aria-label="Move to workspace"
+          value={s.workspace}
+          onChange={(e) => edit(s.id, { workspace: e.target.value })}
+        >
+          {spaces.map((w) => (
+            <option key={w.name}>{w.name}</option>
+          ))}
+        </select>
+        <Button variant="secondary" onClick={() => enqueue(s)}>
+          Add to play queue
+        </Button>
+      </div>
+      <details>
+        <summary>Styles and lyrics</summary>
+        <p className="whitespace-pre-wrap">{s.prompt}</p>
+      </details>
+      <Share song={s} change={(change) => edit(s.id, change)} />
+      <div className="flex gap-2 flex-wrap items-center">
+        <a href={"/api/songs/" + s.id} download={s.name + ".mp3"}>
+          MP3
+        </a>
+        <Button
+          variant="secondary"
+          onClick={() => edit(s.id, { favorite: !s.favorite })}
+        >
+          {s.favorite ? "Unfavorite" : "Favorite"}
+        </Button>
+        {reuse ? (
+          <Button variant="secondary" disabled={busy} onClick={() => reuse(s)}>
+            Reuse prompt
+          </Button>
+        ) : (
+          <a href={"/create?reuse=" + s.id}>Reuse prompt</a>
+        )}
+        <Button
+          variant="secondary"
+          onClick={() => {
+            const name = window.prompt("Rename", s.name)?.trim();
+            if (name) void edit(s.id, { name });
+          }}
+        >
+          Rename
+        </Button>
+        <Button variant="ghost" onClick={() => edit(s.id, { trashed: true })}>
+          Move to trash
+        </Button>
+      </div>
+    </section>
+  );
+  if (library)
+    return (
+      <div className="split library">
+        {list}
+        {active && details(active)}
+      </div>
+    );
+  return (
+    <>
+      {list}
+      {!trash && active && studio === active.id && details(active)}
+    </>
   );
 }

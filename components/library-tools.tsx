@@ -1,6 +1,19 @@
 "use client";
+import { ToolDialog } from "./tool-dialog";
 import { useAuth } from "@clerk/nextjs";
-import { createContext, useContext, useState } from "react";
+import { Art } from "./shared";
+import {
+  ListMusic,
+  Pause,
+  Play,
+  Repeat,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  X,
+} from "lucide-react";
+import { createContext, useRef, useContext, useState } from "react";
 import type { SavedSong } from "./saved-songs";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -52,6 +65,26 @@ export function Workspaces({
         </Button>
       </div>
       {error && <p role="alert">Could not save workspace.</p>}
+      {spaces.some((s) => s.pinned) && (
+        <>
+          <h2>Pinned</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 my-5">
+            {spaces
+              .filter((s) => s.pinned)
+              .map((s, i) => (
+                <button
+                  key={s.name}
+                  className="text-left"
+                  onClick={() => select(s.name)}
+                >
+                  <Art id={[3, 0, 1][i % 3]} />
+                  <b>{s.name}</b>
+                  <small>{s.count} songs</small>
+                </button>
+              ))}
+          </div>
+        </>
+      )}
       <Button variant="ghost" onClick={() => select("")}>
         All workspaces
       </Button>
@@ -81,8 +114,7 @@ export function Share({
 }) {
   const [copied, set] = useState(false);
   return (
-    <details>
-      <summary>Share</summary>
+    <ToolDialog title="Share" label="Share">
       <div className="flex flex-wrap items-center gap-3 py-3">
         <select
           aria-label="Link visibility"
@@ -118,7 +150,7 @@ export function Share({
           </>
         )}
       </div>
-    </details>
+    </ToolDialog>
   );
 }
 const QueueContext = createContext<(song: SavedSong) => void>(() => {});
@@ -145,37 +177,158 @@ function Queue({
   items: SavedSong[];
   set: (songs: SavedSong[]) => void;
 }) {
-  if (!items.length) return null;
+  const audio = useRef<HTMLAudioElement>(null);
+  const [index, choose] = useState(0);
+  const [playing, play] = useState(false);
+  const [open, show] = useState(false);
+  const [repeat, loop] = useState(false);
+  const [shuffle, random] = useState(false);
+  const [position, seek] = useState(0);
+  const [volume, adjust] = useState(1);
+  const current = items[index];
+  const clock = (n: number) =>
+    Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0");
+  function next() {
+    if (shuffle && items.length > 1)
+      choose(
+        (index + 1 + Math.floor(Math.random() * (items.length - 1))) %
+          items.length,
+      );
+    else if (index + 1 < items.length) choose(index + 1);
+    else if (audio.current) {
+      audio.current.pause();
+      audio.current.currentTime = 0;
+    }
+  }
+  if (!current) return null;
   return (
-    <section className="play-queue sticky bottom-0 max-h-64 overflow-auto z-10 bg-zinc-900 rounded-xl p-4 grid gap-3">
-      <header>
-        <b>Playing now · {items[0].name}</b>
-        <Button variant="ghost" onClick={() => set([])}>
-          Clear
-        </Button>
-      </header>
-      <audio
-        controls
-        autoPlay
-        key={items[0].id}
-        className="w-full"
-        src={"/api/songs/" + items[0].id}
-        onEnded={() => set(items.slice(1))}
-      />
-      {items.length > 1 && (
-        <div>
-          Up next{" "}
-          {items.slice(1).map((s, i) => (
+    <footer className="min-h-[84px]">
+      <div className="row min-w-0">
+        <Art id={index % 7} />
+        <div className="truncate">
+          <b>{current.name}</b>
+          <small className="block truncate">{current.prompt}</small>
+        </div>
+      </div>
+      <section>
+        <audio
+          key={index + current.id}
+          ref={audio}
+          autoPlay
+          loop={repeat}
+          src={"/api/songs/" + current.id}
+          onLoadedMetadata={(e) => {
+            e.currentTarget.volume = volume;
+            seek(0);
+          }}
+          onPlay={() => play(true)}
+          onPause={() => play(false)}
+          onTimeUpdate={(e) => seek(e.currentTarget.currentTime)}
+          onEnded={next}
+        />
+        <div className="row justify-center">
+          <button
+            aria-label="Shuffle"
+            aria-pressed={shuffle}
+            onClick={() => random(!shuffle)}
+          >
+            <Shuffle />
+          </button>
+          <button
+            aria-label="Previous"
+            onClick={() => {
+              if (index) choose(index - 1);
+              else if (audio.current) audio.current.currentTime = 0;
+            }}
+          >
+            <SkipBack />
+          </button>
+          <button
+            className="pause"
+            aria-label={playing ? "Pause" : "Play"}
+            onClick={() => {
+              if (playing) audio.current?.pause();
+              else void audio.current?.play();
+            }}
+          >
+            {playing ? <Pause /> : <Play />}
+          </button>
+          <button aria-label="Next" onClick={next}>
+            <SkipForward />
+          </button>
+          <button
+            aria-label="Repeat"
+            aria-pressed={repeat}
+            onClick={() => loop(!repeat)}
+          >
+            <Repeat />
+          </button>
+        </div>
+        <div className="row">
+          <small>{clock(position)}</small>
+          <input
+            type="range"
+            aria-label="Seek"
+            className="grow"
+            max={current.seconds}
+            value={position}
+            onChange={(e) => {
+              if (audio.current) audio.current.currentTime = +e.target.value;
+            }}
+          />
+          <small>{clock(current.seconds)}</small>
+        </div>
+      </section>
+      <div className="row justify-end">
+        <Volume2 />
+        <input
+          aria-label="Volume"
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={volume}
+          onChange={(e) => {
+            adjust(+e.target.value);
+            if (audio.current) audio.current.volume = +e.target.value;
+          }}
+        />
+        <button aria-label="Play queue" onClick={() => show(!open)}>
+          <ListMusic />
+        </button>
+      </div>
+      {open && (
+        <section className="details queue-panel">
+          <header>
+            <h2>Play queue</h2>
+            <button aria-label="Close queue" onClick={() => show(false)}>
+              <X />
+            </button>
+          </header>
+          <h3>Playing now</h3>
+          <b>{current.name}</b>
+          <header>
+            <h3>Up next</h3>
             <Button
               variant="ghost"
-              key={i}
-              onClick={() => set(items.slice(i + 1))}
+              onClick={() => set(items.slice(0, index + 1))}
             >
-              {s.name} · {Math.floor(s.seconds / 60)}:{String(s.seconds % 60).padStart(2, "0")}
+              Clear
             </Button>
+          </header>
+          {items.slice(index + 1).map((song, i) => (
+            <button
+              className="row"
+              key={i}
+              onClick={() => choose(index + i + 1)}
+            >
+              <Art id={(index + i + 1) % 7} />
+              {song.name}
+              <small>{clock(song.seconds)}</small>
+            </button>
           ))}
-        </div>
+        </section>
       )}
-    </section>
+    </footer>
   );
 }

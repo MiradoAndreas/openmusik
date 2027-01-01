@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
-  Plus,
+  Music2,
   Library,
   SlidersHorizontal,
   Folder,
@@ -17,9 +17,10 @@ import {
   CreditCard,
 } from "lucide-react";
 import type { SavedSong } from "./saved-songs";
+import { Art } from "./shared";
 
 const destinations = [
-  ["/", "Create", Plus],
+  ["/", "Create", Music2],
   ["/library", "Library", Library],
   ["/studio", "Studio", SlidersHorizontal],
   ["/workspaces", "Workspaces", Folder],
@@ -66,7 +67,7 @@ export function Navigation() {
     <aside>
       <Link className="logo" aria-label="OpenMusik" href="/">
         <span aria-hidden>
-          {[12, 23, 32, 20, 14].map((height) => (
+          {[14, 26, 19, 30, 12].map((height) => (
             <i key={height} style={{ height }} />
           ))}
         </span>
@@ -92,11 +93,12 @@ export function Navigation() {
       {recent && recent.org === orgId && recent.songs.length > 0 && (
         <div className="recent">
           <small>RECENT</small>
-          {recent.songs.map((song) => (
+          {recent.songs.map((song, i) => (
             <Link
               key={song.id}
               href={"/studio?song=" + encodeURIComponent(song.id)}
             >
+              <Art id={i} />
               <span className="truncate">{song.name}</span>
             </Link>
           ))}

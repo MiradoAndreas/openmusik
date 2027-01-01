@@ -19,7 +19,7 @@ export default async function Page({
   if (!userId) return redirectToSignIn();
   if (!orgId) return null;
   return (
-    <section className="wide">
+    <section className={screen === "library" ? "h-full" : "wide"}>
       <SavedSongs screen={screen} selected={(await searchParams).song} />
     </section>
   );
