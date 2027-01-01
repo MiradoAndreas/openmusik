@@ -1,0 +1,272 @@
+"use client";
+import { useEffect, useState, useRef, type FormEvent } from "react";
+import {
+  ArrowUpRight,
+  Download,
+  LoaderCircle,
+  Music2,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "./ui/button";
+import { Switch } from "./ui/switch";
+import { Textarea } from "./ui/textarea";
+import { Input } from "./ui/input";
+import { Art } from "./shared";
+import { durations, promptLimit } from "@/lib/music";
+
+const sounds = [
+  [
+    "Coastal pop",
+    "Sunlit coastal pop with clean guitar, a bouncing bass line and an easy singalong chorus.",
+  ],
+  [
+    "Neon nights",
+    "Midnight synthwave with pulsing arpeggios, gated drums and a soaring melodic hook.",
+  ],
+  [
+    "Acoustic folk",
+    "Intimate folk ballad with fingerpicked guitar, brushed percussion and a quiet string finale.",
+  ],
+  [
+    "Deep house",
+    "Deep house at 122 BPM with a rubbery bass groove, crisp hats and warm piano chords.",
+  ],
+  [
+    "Dream pop",
+    "Hazy dream pop with shimmering guitars, slow drums and layers of soft analog synths.",
+  ],
+];
+
+export function SongCreator({ custom = false }: { custom?: boolean }) {
+  const [prompt, setPrompt] = useState("");
+  const [lyrics, setLyrics] = useState("");
+  const [title, setTitle] = useState("");
+  const [instrumental, setInstrumental] = useState(false);
+  const [useLyrics, setUseLyrics] = useState(custom);
+  const [seconds, setSeconds] = useState(30);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [songs, setSongs] = useState<{ name: string; url: string }[]>([]);
+  const urls = useRef<string[]>([]);
+  const request = useRef<AbortController | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(
+    () => () => {
+      request.current?.abort();
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
+  const withLyrics = useLyrics && !instrumental;
+  const text =
+    prompt.trim() +
+    (withLyrics ? "\nSing these lyrics:\n" + lyrics.trim() : "");
+  const cost = Number((seconds * 0.0025).toFixed(4));
+  function inspire(value: string) {
+    setPrompt(value);
+    editor.current?.focus();
+  }
+  async function generate(event: FormEvent) {
+    event.preventDefault();
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/songs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ prompt: text, seconds, instrumental }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setError(
+          data?.error ||
+            "Generation failed. Check Gateway usage before retrying.",
+        );
+        return;
+      }
+      const audio = await response.blob();
+      if (!audio.size || !audio.type.startsWith("audio/")) throw new Error();
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(audio);
+      urls.current.push(url);
+      setSongs((previous) => [
+        { url, name: title.trim() || prompt.trim().slice(0, 52) },
+        ...previous,
+      ]);
+    } catch {
+      setError(
+        controller.signal.aborted
+          ? "Stopped waiting. The provider may still charge for this request."
+          : "Audio unavailable. Check Gateway usage before retrying.",
+      );
+    } finally {
+      request.current = null;
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="wide creator">
+      <header>
+        <h1>Start a song</h1>
+        <small>Eleven Music v2.5</small>
+      </header>
+      <form onSubmit={generate}>
+        <fieldset disabled={busy} className="hero min-w-0">
+          <h2>What do you want to hear?</h2>
+          <div className="prompt">
+            <Textarea
+              ref={editor}
+              aria-label="Song description"
+              required
+              maxLength={promptLimit}
+              placeholder="Describe a genre, mood, story or sound…"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            <header>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const options = sounds.filter((s) => s[1] !== prompt);
+                  inspire(
+                    options[Math.floor(Math.random() * options.length)][1],
+                  );
+                }}
+              >
+                <Sparkles /> Inspire me
+              </Button>
+              <label>
+                <Switch
+                  checked={instrumental}
+                  onCheckedChange={setInstrumental}
+                />{" "}
+                Instrumental
+              </label>
+            </header>
+          </div>
+          <header>
+            <label>
+              <Switch
+                checked={withLyrics}
+                disabled={instrumental || busy}
+                onCheckedChange={setUseLyrics}
+              />{" "}
+              Custom lyrics
+            </label>
+            <small
+              className={text.length > promptLimit ? "text-orange-300" : ""}
+            >
+              {text.length} / {promptLimit}
+            </small>
+          </header>
+          {withLyrics && (
+            <Textarea
+              required
+              className="min-h-36"
+              aria-label="Lyrics"
+              placeholder="Enter original lyrics. Include section labels like [Verse] and [Chorus]."
+              maxLength={promptLimit}
+              value={lyrics}
+              onChange={(e) => setLyrics(e.target.value)}
+            />
+          )}
+          <div className="flex flex-wrap gap-3 items-center">
+            <Input
+              className="flex-1 min-w-40"
+              aria-label="Song title"
+              placeholder="Song title (optional)"
+              maxLength={80}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <label>
+              Duration
+              <select
+                className="rounded-lg bg-black/30 p-2"
+                value={seconds}
+                onChange={(e) => setSeconds(Number(e.target.value))}
+              >
+                {durations.map((d) => (
+                  <option key={d} value={d}>
+                    {d < 60 ? d + " sec" : d / 60 + " min"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <Button
+              type="submit"
+              disabled={
+                busy ||
+                !prompt.trim() ||
+                text.length > promptLimit ||
+                (withLyrics && !lyrics.trim())
+              }
+            >
+              {busy ? <LoaderCircle className="animate-spin" /> : <Music2 />}
+              {busy ? "Creating…" : "Create · ~$" + cost}
+            </Button>
+          </div>
+        </fieldset>
+      </form>
+      {busy && (
+        <header role="status">
+          <span>Composing your song. Keep this page open.</span>
+          <Button variant="secondary" onClick={() => request.current?.abort()}>
+            Stop waiting
+          </Button>
+        </header>
+      )}
+      {error && (
+        <p role="alert" className="mt-4 text-orange-200">
+          {error}
+        </p>
+      )}
+      {songs.length > 0 && (
+        <section aria-label="Generated songs" className="grid gap-4 mt-6">
+          <h2>Your takes</h2>
+          <p>Download to keep these songs before leaving this page.</p>
+          {songs.map((song) => (
+            <div
+              className="grid gap-3 rounded-2xl bg-white/5 p-4"
+              key={song.url}
+            >
+              <header>
+                <b className="break-all">{song.name}</b>
+                <a
+                  className="row"
+                  href={song.url}
+                  download={song.name + ".mp3"}
+                >
+                  <Download /> MP3
+                </a>
+              </header>
+              <audio className="w-full" controls src={song.url} />
+            </div>
+          ))}
+        </section>
+      )}
+      <h2>Start with a sound</h2>
+      <section className="sounds">
+        {sounds.map(([name, value], i) => (
+          <button
+            type="button"
+            disabled={busy}
+            key={name}
+            onClick={() => inspire(value)}
+          >
+            <Art id={i} />
+            <header>
+              {name}
+              <ArrowUpRight />
+            </header>
+          </button>
+        ))}
+      </section>
+    </section>
+  );
+}

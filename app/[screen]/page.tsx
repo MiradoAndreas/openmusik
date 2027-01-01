@@ -1,3 +1,4 @@
+import { SongCreator } from "@/components/song-creator";
 import { Composer, Songs, Details } from "@/components/workspace";
 import { Studio } from "@/components/studio";
 import { ScreenDialog } from "@/components/dialogs";
@@ -31,7 +32,8 @@ export default async function Page({
   params: Promise<{ screen: string }>;
 }) {
   const { screen } = await params;
-  const busy = ["generating", "retry"].includes(screen);
+  if (["create", "custom", "generating", "retry"].includes(screen))
+    return <SongCreator custom={screen === "custom"} />;
   if (["workspaces", "trash"].includes(screen))
     return <Collection trash={screen === "trash"} />;
   if (["library", "queue"].includes(screen))
@@ -51,9 +53,9 @@ export default async function Page({
         <div className="split">
           <Composer
             custom={!["create", "import"].includes(screen)}
-            busy={busy}
+            busy={false}
           />
-          <Songs busy={busy} />
+          <Songs busy={false} />
         </div>
       )}
       <ScreenDialog id={screen} />
