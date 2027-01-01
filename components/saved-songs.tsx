@@ -1,5 +1,6 @@
 "use client";
 import { Workspaces, Share, useEnqueue } from "./library-tools";
+import Link from "next/link";
 import { Studio } from "./studio";
 import { useAuth } from "@clerk/nextjs";
 import { useEffect, useState, useEffectEvent } from "react";
@@ -21,15 +22,22 @@ export type SavedSong = SongRequest & {
   days: number;
 };
 type Props = {
+  screen?: string;
+  selected?: string;
   latest?: SavedSong;
   busy?: boolean;
   reuse?: (song: SavedSong) => void;
 };
 export function SavedSongs(props: Props) {
   const { orgId } = useAuth();
-  return orgId ? <History key={orgId} {...props} /> : null;
+  return orgId ? (
+    <History
+      key={JSON.stringify([orgId, props.screen, props.selected])}
+      {...props}
+    />
+  ) : null;
 }
-function History({ latest, busy, reuse }: Props) {
+function History({ screen, selected, latest, busy, reuse }: Props) {
   const [spaces, setSpaces] = useState<
     React.ComponentProps<typeof Workspaces>["spaces"]
   >([]);
@@ -37,11 +45,12 @@ function History({ latest, busy, reuse }: Props) {
   const enqueue = useEnqueue();
   const [studio, openStudio] = useState("");
   const [songs, setSongs] = useState<SavedSong[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sort, order] = useState("Newest");
   const [kind, filterKind] = useState("All songs");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("All");
+  const [filter, setFilter] = useState(screen === "trash" ? "Trash" : "All");
   const [revision, refresh] = useState(0);
   useEffect(() => {
     const update = () => refresh((n) => n + 1);
@@ -69,6 +78,7 @@ function History({ latest, busy, reuse }: Props) {
         }
         if (!controller.signal.aborted) {
           setSongs(rows);
+          setLoaded(true);
           setFailed(false);
         }
       })
@@ -85,16 +95,60 @@ function History({ latest, busy, reuse }: Props) {
         body: JSON.stringify(change),
       });
       if (!response.ok) throw Error();
-      refresh((n) => n + 1);
+      window.dispatchEvent(new Event("songs-changed"));
     } catch {
       setFailed(true);
     }
   }
+  if (screen === "studio") {
+    const available = songs.filter((song) => !song.trashed);
+    const current =
+      available.find((song) => song.id === (studio || selected)) ??
+      available[0];
+    if (failed)
+      return <p role="alert">Could not load Studio. Refresh to retry.</p>;
+    if (!loaded) return <p>Loading Studio…</p>;
+    if (!current)
+      return (
+        <h2>
+          Studio · <Link href="/">Create your first song</Link>
+        </h2>
+      );
+    return (
+      <section className="grid gap-5 min-w-0">
+        <select
+          aria-label="Studio song"
+          value={current.id}
+          onChange={(event) => openStudio(event.target.value)}
+        >
+          {available.map((song) => (
+            <option key={song.id} value={song.id}>
+              {song.name}
+            </option>
+          ))}
+        </select>
+        <Studio
+          key={current.id}
+          song={current}
+          versions={available.filter((song) => song.family === current.family)}
+          refresh={() => refresh((n) => n + 1)}
+        />
+        <Share song={current} change={(change) => edit(current.id, change)} />
+      </section>
+    );
+  }
   return (
     <section className="grid gap-4 mt-6" aria-label="Team library">
-      <h2>Team library</h2>
+      <h2>
+        {screen === "workspaces"
+          ? "Workspaces"
+          : filter === "Trash"
+            ? "Trash"
+            : "Team library"}
+      </h2>
 
       <Workspaces
+        expanded={screen === "workspaces"}
         spaces={spaces}
         setSpaces={setSpaces}
         select={setSpace}
