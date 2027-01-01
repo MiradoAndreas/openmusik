@@ -148,7 +148,7 @@
 body {
   display: grid;
   grid-template-columns: 182px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 84px;
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100dvh;
   font-size: 14px;
   font-weight: 500;
@@ -952,17 +952,50 @@ meter::-webkit-meter-optimum-value {
   }
 }
 
-body:has(.creator) {
-  grid-template-rows: minmax(0, 1fr) 0;
+.creator header {
+  flex-wrap: wrap;
+  gap: 10px;
 }
-body:has(.creator) footer {display:none}
-.creator header {flex-wrap:wrap;gap:10px}
-.creator .sounds button {min-width:0;cursor:pointer}
-.creator .sounds button:hover {color:var(--hot)}
-@media(max-width:740px){
-.creator .sounds {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+.creator .sounds button {
+  min-width: 0;
+  cursor: pointer;
 }
-body,body:has(.creator){display:block;height:auto}
-body > main {overflow:visible}
-.wide {max-width:1100px}
-body > nav {display:flex;flex-wrap:wrap;margin:0;gap:12px}
+.creator .sounds button:hover {
+  color: var(--hot);
+}
+@media (max-width: 740px) {
+  .creator .sounds {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.play-queue {
+  grid-column: 1 / -1;
+}
+.recent,
+.recent a,
+main {
+  min-width: 0;
+}
+.recent {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sidebar-account {
+  overflow-x: auto;
+}
+@media (max-width: 700px) {
+  aside {
+    flex-wrap: wrap;
+  }
+  aside nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+  .sidebar-account {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    max-width: 80%;
+  }
+}

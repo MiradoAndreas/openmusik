@@ -39,3 +39,5 @@ For broad or vague requests, choose the matching blocks below and load their ski
 For every UI addition or change, first find a Suno reference in Mobbin, then design the screen in pen.dev in OpenMusik.pen, then implement it with shadcn. Never code UI before the design. Map changes to both references in the PR.
 
 All current data is test data. Run required database migrations without asking. Backwards compatibility is unnecessary.
+
+In every UI PR, list omitted Suno features and explain each omission.
