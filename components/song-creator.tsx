@@ -1,13 +1,15 @@
 "use client";
 import { useAuth, useClerk } from "@clerk/nextjs";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffectEvent, useEffect, useState, useRef, type FormEvent } from "react";
 import {
-  ArrowUpRight,
-  LoaderCircle,
-  Music2,
-  Sparkles,
-} from "lucide-react";
+  Suspense,
+  useEffectEvent,
+  useEffect,
+  useState,
+  useRef,
+  type FormEvent,
+} from "react";
+import { ArrowUpRight, LoaderCircle, Music2, Sparkles } from "lucide-react";
 import { useRealtimeRun } from "@trigger.dev/react-hooks";
 import type { createSong } from "@/src/trigger/create-song";
 import { SavedSongs, type SavedSong } from "./saved-songs";
@@ -16,7 +18,7 @@ import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
 import { Input } from "./ui/input";
 import { Art } from "./shared";
-import { durations, isSongRequest, promptLimit } from "@/lib/music";
+import { price, durations, isSongRequest, promptLimit } from "@/lib/music";
 
 const sounds = [
   [
@@ -43,6 +45,7 @@ const sounds = [
 
 const pendingKey = "openmusik.pendingSong";
 type Draft = {
+  pair?: boolean;
   prompt: string;
   lyrics: string;
   title: string;
@@ -52,16 +55,24 @@ type Draft = {
 };
 
 function isDraft(value: unknown): value is Draft {
-  return isSongRequest(value) &&
-    "lyrics" in value && typeof value.lyrics === "string" &&
-    "title" in value && typeof value.title === "string" &&
-    "useLyrics" in value && typeof value.useLyrics === "boolean";
+  return (
+    isSongRequest(value) &&
+    "lyrics" in value &&
+    typeof value.lyrics === "string" &&
+    "title" in value &&
+    typeof value.title === "string" &&
+    "useLyrics" in value &&
+    typeof value.useLyrics === "boolean"
+  );
 }
 
 function description(draft: Draft) {
-  return draft.prompt.trim() + (draft.useLyrics && !draft.instrumental
-    ? "\nSing these lyrics:\n" + draft.lyrics.trim()
-    : "");
+  return (
+    draft.prompt.trim() +
+    (draft.useLyrics && !draft.instrumental
+      ? "\nSing these lyrics:\n" + draft.lyrics.trim()
+      : "")
+  );
 }
 
 function ResumeSong({ onResume }: { onResume: (draft: Draft) => void }) {
@@ -88,7 +99,8 @@ function ResumeSong({ onResume }: { onResume: (draft: Draft) => void }) {
         expires > Date.now() &&
         isDraft(draft) &&
         description(draft).length <= promptLimit
-      ) resume(draft);
+      )
+        resume(draft);
     }, 0);
     return () => clearTimeout(timer);
   }, [id]);
@@ -122,17 +134,19 @@ function SongProgress({
 
   useEffect(() => {
     if (error)
-      finish("Lost connection to Trigger.dev. Your song may still be generating.");
+      finish(
+        "Lost connection to Trigger.dev. Your song may still be generating.",
+      );
   }, [error, finish]);
 
   return run?.status === "EXECUTING"
-    ? "Composing your song."
+    ? String(run.metadata?.step ?? "Composing your song.")
     : "Waiting for your song.";
 }
 
 export function SongCreator({ custom = false }: { custom?: boolean }) {
-  const { userId } = useAuth();
-  return <Editor key={userId} custom={custom} />;
+  const { userId, orgId } = useAuth();
+  return <Editor key={orgId ?? userId} custom={custom} />;
 }
 
 function Editor({ custom }: { custom: boolean }) {
@@ -157,9 +171,18 @@ function Editor({ custom }: { custom: boolean }) {
     [],
   );
   const withLyrics = useLyrics && !instrumental;
-  const draft = { prompt, lyrics, title, instrumental, useLyrics, seconds };
+  const [pair, setPair] = useState(false);
+  const draft = {
+    pair,
+    prompt,
+    lyrics,
+    title,
+    instrumental,
+    useLyrics,
+    seconds,
+  };
   const text = description(draft);
-  const cost = Number((seconds * 0.0025).toFixed(4));
+  const cost = price(seconds, pair);
   function inspire(value: string) {
     setPrompt(value);
     editor.current?.focus();
@@ -171,12 +194,19 @@ function Editor({ custom }: { custom: boolean }) {
       const url = new URL(location.href);
       try {
         const id = crypto.randomUUID();
-        sessionStorage.setItem(pendingKey, JSON.stringify({
-          id, draft, expires: Date.now() + 15 * 60_000,
-        }));
+        sessionStorage.setItem(
+          pendingKey,
+          JSON.stringify({
+            id,
+            draft,
+            expires: Date.now() + 15 * 60_000,
+          }),
+        );
         url.searchParams.set("resumeSong", id);
       } catch {
-        setError("Draft storage unavailable. Click Create again after signing in.");
+        setError(
+          "Draft storage unavailable. Click Create again after signing in.",
+        );
         clerk.openSignIn();
         return;
       }
@@ -191,6 +221,7 @@ function Editor({ custom }: { custom: boolean }) {
 
   function resume(draft: Draft) {
     if (request.current) return;
+    setPair(!!draft.pair);
     setPrompt(draft.prompt);
     setLyrics(draft.lyrics);
     setTitle(draft.title);
@@ -211,7 +242,13 @@ function Editor({ custom }: { custom: boolean }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ prompt: description(draft), title, seconds, instrumental }),
+        body: JSON.stringify({
+          prompt: description(draft),
+          title,
+          seconds,
+          instrumental,
+          pair: draft.pair,
+        }),
       });
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -234,6 +271,7 @@ function Editor({ custom }: { custom: boolean }) {
     } else {
       setLatest(result);
     }
+    window.dispatchEvent(new Event("songs-changed"));
     setJob(null);
     setBusy(false);
   }
@@ -337,6 +375,9 @@ function Editor({ custom }: { custom: boolean }) {
                 ))}
               </select>
             </label>
+            <label>
+              <Switch checked={pair} onCheckedChange={setPair} /> Two takes
+            </label>
             <Button
               type="submit"
               disabled={
@@ -348,7 +389,7 @@ function Editor({ custom }: { custom: boolean }) {
               }
             >
               {busy ? <LoaderCircle className="animate-spin" /> : <Music2 />}
-              {busy ? "Creating…" : "Create · ~$" + cost}
+              {busy ? "Creating…" : "Create · " + cost + " credits"}
             </Button>
           </div>
         </fieldset>
@@ -373,7 +414,18 @@ function Editor({ custom }: { custom: boolean }) {
           {error}
         </p>
       )}
-      <SavedSongs latest={latest} />
+      <SavedSongs
+        latest={latest}
+        busy={busy}
+        reuse={(song) => {
+          setPrompt(song.prompt);
+          setLyrics("");
+          setUseLyrics(false);
+          setSeconds(song.seconds);
+          setInstrumental(song.instrumental);
+          editor.current?.focus();
+        }}
+      />
       <h2>Start with a sound</h2>
       <section className="sounds">
         {sounds.map(([name, value], i) => (

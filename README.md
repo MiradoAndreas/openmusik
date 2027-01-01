@@ -1,4 +1,4 @@
-# OpenMusic
+# OpenMusik
 
 Next.js App Router starter with TypeScript and ESLint. Tested with Node.js 24.
 
@@ -21,12 +21,12 @@ characters), `instrumental` (boolean), and `seconds` (15, 30, 60, 120,
 or 180). It returns HTTP 202 with the run ID and a run-scoped read token,
 or a JSON error. The browser subscribes to `create-song` via Trigger.dev
 Realtime. The worker uploads the MP3 to the private Railway songs bucket,
-then records its UUID, Clerk owner, name, duration and instrumental flag in
-Postgres. Trigger returns only the UUID and name. Custom lyrics are included
+then records its UUID, Clerk organization, name, duration and instrumental flag in
+Postgres. Trigger returns the final take metadata. Custom lyrics are included
 in the prompt sent to Trigger and the model.
 
 Signed-in users can reopen Create or Library to retrieve their songs.
-`GET /api/songs` lists the current user's tracks and `GET /api/songs/[id]`
+`GET /api/songs` lists the current organization’s tracks and `GET /api/songs/[id]`
 streams the matching private MP3 with byte-range support. Object keys use
 `songs/<uuid>.mp3`. No expiring URL is stored.
 
@@ -47,8 +47,20 @@ The schema in `db/songs.sql` has already been applied. For a new database,
 create the login first, then run the SQL as the database owner.
 Deploy the app and worker together since the task payload and result changed.
 
-Each submit sends one Eleven Music v2.5 request with SDK retries disabled.
-The displayed estimate uses $0.0025 per second. Check current Gateway
-pricing and available credits before generating. Stopping the browser
-subscription leaves the task running and does not prevent billing. Clerk authentication is required. The route uses
-the project's shared Gateway allowance and has no per-user quota.
+## Team billing
+
+Enable mandatory organizations in Clerk and configure the monthly organization
+plan with slug `team` at $30. Organization selection and billing are configured
+on OpenMusik development. The server checks the subscription on balance reads
+and generation requests. The first such request in each active paid period
+grants 30,000 shared credits. Unused credits carry over but spending requires
+an active subscription. Periods without a request are not backfilled.
+
+The worker debits 3 credits per second per take ($0.0025/s plus 20%).
+Set `pair: true` for two sequential generations with individual saves.
+A caught error refunds takes that have not produced audio. Terminated workers
+may require manual reconciliation by Trigger run ID. Browser disconnects do
+not stop execution. Prompt text including custom lyrics is shared with the team.
+The songs.owner_id column stores Clerk organization IDs. Legacy personal tracks
+are inaccessible. Run the optional concurrency test against a test database with
+`TEST_LEDGER=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run lib/ledger.test.ts`.

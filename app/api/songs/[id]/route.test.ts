@@ -2,7 +2,9 @@ import { expect, it, vi } from "vitest";
 import { GET } from "./route";
 
 const { auth, ownsSong, get } = vi.hoisted(() => ({
-  auth: vi.fn(), ownsSong: vi.fn(), get: vi.fn(),
+  auth: vi.fn(),
+  ownsSong: vi.fn(),
+  get: vi.fn(),
 }));
 vi.mock("@clerk/nextjs/server", () => ({ auth }));
 vi.mock("@/lib/song-db", () => ({ ownsSong }));
@@ -15,7 +17,9 @@ const request = new Request("https://example.com/api/songs/" + id, {
 const context = { params: Promise.resolve({ id }) };
 
 it("denies signed-out requests and other owners before accessing storage", async () => {
-  auth.mockResolvedValueOnce({ userId: null }).mockResolvedValueOnce({ userId: "other" });
+  auth
+    .mockResolvedValueOnce({ userId: null })
+    .mockResolvedValueOnce({ userId: "u", orgId: "other" });
   ownsSong.mockResolvedValueOnce(false);
   expect((await GET(request, context)).status).toBe(401);
   expect((await GET(request, context)).status).toBe(404);
@@ -24,7 +28,7 @@ it("denies signed-out requests and other owners before accessing storage", async
 });
 
 it("streams a private byte range to the owner", async () => {
-  auth.mockResolvedValueOnce({ userId: "owner" });
+  auth.mockResolvedValueOnce({ userId: "u", orgId: "owner" });
   ownsSong.mockResolvedValueOnce(true);
   get.mockResolvedValueOnce({
     Body: { transformToWebStream: () => new Response("ab").body },

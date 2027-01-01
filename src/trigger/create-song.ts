@@ -1,4 +1,6 @@
-import { database, saveSong } from "@/lib/song-db";
+import { credit, debit } from "@/lib/ledger";
+import { price } from "@/lib/music";
+import { saveSong } from "@/lib/song-db";
 import { songStorage } from "@/lib/song-storage";
 import { task, metadata } from "@trigger.dev/sdk";
 import { generateSpeech } from "ai";
@@ -27,34 +29,61 @@ function generationError(error: unknown) {
 
 export const createSong = task({
   id: "create-song",
-  maxDuration: 300,
+  maxDuration: 900,
   // Replaying a generation may incur a second provider charge.
   retry: { maxAttempts: 1 },
-  run: async (body: SongRequest & { userId: string; name: string }, { signal }) => {
-    if (!body?.userId || !body.name || !isSongRequest(body)) throw new Error("Invalid song request.");
-    await database()`SELECT 1`;
+  run: async (
+    body: SongRequest & { orgId: string; name: string },
+    { signal, ctx },
+  ) => {
+    if (!body?.orgId || !body.name || !isSongRequest(body))
+      throw new Error("Invalid song request.");
+
     const storage = songStorage();
+    const total = price(body.seconds, body.pair);
+    if (!(await debit(body.orgId, ctx.run.id, total))) {
+      metadata.set("songError", "Insufficient credits or duplicate run.");
+      throw new Error("Debit refused");
+    }
+    let remaining = total;
     let saving = false;
     try {
-      const { audio } = await generateSpeech({
-        model,
-        text: body.prompt.trim(),
-        maxRetries: 0,
-        abortSignal: signal,
-        providerOptions: {
-          elevenlabs: {
-            musicLengthMs: body.seconds * 1000,
-            forceInstrumental: body.instrumental,
+      const takes = body.pair ? 2 : 1;
+      let last;
+      for (let i = 1; i <= takes; i++) {
+        saving = false;
+        metadata.set("step", "Composing take " + i + " of " + takes);
+        const { audio } = await generateSpeech({
+          model,
+          text: body.prompt.trim(),
+          maxRetries: 0,
+          abortSignal: signal,
+          providerOptions: {
+            elevenlabs: {
+              musicLengthMs: body.seconds * 1000,
+              forceInstrumental: body.instrumental,
+            },
           },
-        },
-      });
-      saving = true;
-      const id = crypto.randomUUID();
-      if (!audio.uint8Array.length) throw new Error("Empty audio");
-      await storage.put(id, audio.uint8Array);
-      const { userId, name, seconds, instrumental } = body;
-      return await saveSong({ id, userId, name, seconds, instrumental });
+        });
+        saving = true;
+        const id = crypto.randomUUID();
+        if (!audio.uint8Array.length) throw new Error("Empty audio");
+        remaining -= price(body.seconds);
+        await storage.put(id, audio.uint8Array);
+        const { orgId, name, seconds, instrumental } = body;
+        last = await saveSong({
+          id,
+          orgId,
+          name: body.pair ? name + " · Take " + i : name,
+          seconds,
+          instrumental,
+          prompt: body.prompt,
+        });
+      }
+      return last!;
     } catch (error) {
+      if (remaining)
+        await credit(body.orgId, "refund:" + ctx.run.id, remaining);
       const message = saving
         ? "Could not save your song. Check your library before retrying."
         : generationError(error);

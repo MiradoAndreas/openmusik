@@ -1,64 +1,30 @@
 import { SongCreator } from "@/components/song-creator";
-import { Composer, Songs, Details } from "@/components/workspace";
-import { Studio } from "@/components/studio";
-import { ScreenDialog } from "@/components/dialogs";
-import { Collection } from "@/components/collection";
-const screens = [
-  "create",
-  "custom",
-  "import",
-  "lyrics",
-  "settings",
-  "generating",
-  "retry",
-  "library",
-  "studio",
-  "replace",
-  "history",
-  "stems",
-  "export",
-  "share",
-  "workspaces",
-  "trash",
-  "queue",
-];
-export const dynamicParams = false;
-export function generateStaticParams() {
-  return screens.map((screen) => ({ screen }));
-}
+import { SavedSongs } from "@/components/saved-songs";
+import { PricingTable } from "@clerk/nextjs";
+import { auth } from "@clerk/nextjs/server";
+import { notFound } from "next/navigation";
 export default async function Page({
   params,
 }: {
   params: Promise<{ screen: string }>;
 }) {
   const { screen } = await params;
-  if (["create", "custom", "generating", "retry"].includes(screen))
+  if (screen === "create" || screen === "custom")
     return <SongCreator custom={screen === "custom"} />;
-  if (["workspaces", "trash"].includes(screen))
-    return <Collection trash={screen === "trash"} />;
-  if (["library", "queue"].includes(screen))
-    return (
-      <div className="split library">
-        <Songs library />
-        <Details queue={screen === "queue"} />
-      </div>
-    );
+  if (!["library", "billing"].includes(screen)) notFound();
+  const { userId, orgId, redirectToSignIn } = await auth();
+  if (!userId) return redirectToSignIn();
+  if (!orgId) return null;
   return (
-    <>
-      {["studio", "replace", "history", "stems", "export", "share"].includes(
-        screen,
-      ) ? (
-        <Studio />
+    <section className="wide">
+      {screen === "library" ? (
+        <SavedSongs />
       ) : (
-        <div className="split">
-          <Composer
-            custom={!["create", "import"].includes(screen)}
-            busy={false}
-          />
-          <Songs busy={false} />
-        </div>
+        <>
+          <h1>Team billing</h1>
+          <PricingTable for="organization" />
+        </>
       )}
-      <ScreenDialog id={screen} />
-    </>
+    </section>
   );
 }
