@@ -10,11 +10,13 @@ export function Workspaces({
   setSpaces,
   select,
   active,
+  expanded,
 }: {
   spaces: Space[];
   setSpaces: (s: Space[]) => void;
   select: (s: string) => void;
   active: string;
+  expanded?: boolean;
 }) {
   const [name, setName] = useState("");
   const [error, setError] = useState(false);
@@ -33,7 +35,7 @@ export function Workspaces({
     }
   }
   return (
-    <details className="rounded-xl bg-white/5 p-4">
+    <details open={expanded} className="rounded-xl bg-white/5 p-4">
       <summary>Workspaces · {active || "All workspaces"}</summary>
       <div className="flex gap-2 my-4">
         <Input
@@ -145,7 +147,7 @@ function Queue({
 }) {
   if (!items.length) return null;
   return (
-    <section className="sticky bottom-0 max-h-64 overflow-auto z-10 bg-zinc-900 rounded-xl p-4 grid gap-3">
+    <section className="play-queue sticky bottom-0 max-h-64 overflow-auto z-10 bg-zinc-900 rounded-xl p-4 grid gap-3">
       <header>
         <b>Playing now · {items[0].name}</b>
         <Button variant="ghost" onClick={() => set([])}>
@@ -169,7 +171,7 @@ function Queue({
               key={i}
               onClick={() => set(items.slice(i + 1))}
             >
-              {s.name}
+              {s.name} · {Math.floor(s.seconds / 60)}:{String(s.seconds % 60).padStart(2, "0")}
             </Button>
           ))}
         </div>
