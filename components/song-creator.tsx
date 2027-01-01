@@ -4,13 +4,13 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useEffectEvent, useEffect, useState, useRef, type FormEvent } from "react";
 import {
   ArrowUpRight,
-  Download,
   LoaderCircle,
   Music2,
   Sparkles,
 } from "lucide-react";
 import { useRealtimeRun } from "@trigger.dev/react-hooks";
 import type { createSong } from "@/src/trigger/create-song";
+import { SavedSongs, type SavedSong } from "./saved-songs";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
@@ -95,19 +95,19 @@ function ResumeSong({ onResume }: { onResume: (draft: Draft) => void }) {
   return null;
 }
 
-type SongRun = { id: string; publicAccessToken: string; name: string };
+type SongRun = { id: string; publicAccessToken: string };
 
 function SongProgress({
   job,
   finish,
 }: {
   job: SongRun;
-  finish: (result: Blob | string) => void;
+  finish: (result: SavedSong | string) => void;
 }) {
   const { run, error } = useRealtimeRun<typeof createSong>(job.id, {
     accessToken: job.publicAccessToken,
     onComplete(completed) {
-      if (completed.status !== "COMPLETED" || !completed.output?.mp3) {
+      if (completed.status !== "COMPLETED" || !completed.output?.id) {
         const message = completed.metadata?.songError;
         finish(
           typeof message === "string"
@@ -116,10 +116,7 @@ function SongProgress({
         );
         return;
       }
-      const binary = atob(completed.output.mp3);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      finish(new Blob([bytes], { type: "audio/mpeg" }));
+      finish(completed.output);
     },
   });
 
@@ -134,6 +131,11 @@ function SongProgress({
 }
 
 export function SongCreator({ custom = false }: { custom?: boolean }) {
+  const { userId } = useAuth();
+  return <Editor key={userId} custom={custom} />;
+}
+
+function Editor({ custom }: { custom: boolean }) {
   const { isLoaded, isSignedIn } = useAuth();
   const clerk = useClerk();
   const [prompt, setPrompt] = useState("");
@@ -145,14 +147,12 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
   const [job, setJob] = useState<SongRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [songs, setSongs] = useState<{ name: string; url: string }[]>([]);
-  const urls = useRef<string[]>([]);
+  const [latest, setLatest] = useState<SavedSong>();
   const request = useRef<AbortController | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   useEffect(
     () => () => {
       request.current?.abort();
-      urls.current.forEach((url) => URL.revokeObjectURL(url));
     },
     [],
   );
@@ -201,7 +201,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
   }
 
   async function start(draft: Draft) {
-    const { prompt, seconds, instrumental, title } = draft;
+    const { seconds, instrumental, title } = draft;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -211,7 +211,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: controller.signal,
-        body: JSON.stringify({ prompt: description(draft), seconds, instrumental }),
+        body: JSON.stringify({ prompt: description(draft), title, seconds, instrumental }),
       });
       const data = await response.json();
       if (controller.signal.aborted) return;
@@ -219,22 +219,20 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
         finish(data.error || "Could not start song generation.");
         return;
       }
-      setJob({ ...data, name: title.trim() || prompt.trim().slice(0, 52) });
+      setJob(data);
     } catch {
       if (!controller.signal.aborted)
         finish("Could not connect. Check Trigger.dev before retrying.");
     }
   }
 
-  function finish(result: Blob | string) {
+  function finish(result: SavedSong | string) {
     if (!request.current) return;
     request.current = null;
     if (typeof result === "string") {
       setError(result);
-    } else if (job) {
-      const url = URL.createObjectURL(result);
-      urls.current.push(url);
-      setSongs((previous) => [{ url, name: job.name }, ...previous]);
+    } else {
+      setLatest(result);
     }
     setJob(null);
     setBusy(false);
@@ -375,30 +373,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
           {error}
         </p>
       )}
-      {songs.length > 0 && (
-        <section aria-label="Generated songs" className="grid gap-4 mt-6">
-          <h2>Your takes</h2>
-          <p>Download to keep these songs before leaving this page.</p>
-          {songs.map((song) => (
-            <div
-              className="grid gap-3 rounded-2xl bg-white/5 p-4"
-              key={song.url}
-            >
-              <header>
-                <b className="break-all">{song.name}</b>
-                <a
-                  className="row"
-                  href={song.url}
-                  download={song.name + ".mp3"}
-                >
-                  <Download /> MP3
-                </a>
-              </header>
-              <audio className="w-full" controls src={song.url} />
-            </div>
-          ))}
-        </section>
-      )}
+      <SavedSongs latest={latest} />
       <h2>Start with a sound</h2>
       <section className="sounds">
         {sounds.map(([name, value], i) => (

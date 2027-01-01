@@ -63,6 +63,7 @@ it("restores the draft and posts once even when the return URL is revisited", as
     method: "POST",
     body: JSON.stringify({
       prompt: "Soft piano\nSing these lyrics:\nTest verse",
+      title: "Dawn",
       seconds: 60,
       instrumental: false,
     }),

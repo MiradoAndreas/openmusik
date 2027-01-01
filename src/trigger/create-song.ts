@@ -1,3 +1,5 @@
+import { database, saveSong } from "@/lib/song-db";
+import { songStorage } from "@/lib/song-storage";
 import { task, metadata } from "@trigger.dev/sdk";
 import { generateSpeech } from "ai";
 import { isSongRequest, model, type SongRequest } from "@/lib/music";
@@ -28,8 +30,11 @@ export const createSong = task({
   maxDuration: 300,
   // Replaying a generation may incur a second provider charge.
   retry: { maxAttempts: 1 },
-  run: async (body: SongRequest, { signal }) => {
-    if (!isSongRequest(body)) throw new Error("Invalid song request.");
+  run: async (body: SongRequest & { userId: string; name: string }, { signal }) => {
+    if (!body?.userId || !body.name || !isSongRequest(body)) throw new Error("Invalid song request.");
+    await database()`SELECT 1`;
+    const storage = songStorage();
+    let saving = false;
     try {
       const { audio } = await generateSpeech({
         model,
@@ -43,14 +48,16 @@ export const createSong = task({
           },
         },
       });
-      const mp3 = audio.base64;
-      // Leave room for JSON framing within Trigger.dev's 10 MB output limit.
-      if (!mp3 || mp3.length > 9_999_900) {
-        throw new Error("Invalid song output size.");
-      }
-      return { mp3 };
+      saving = true;
+      const id = crypto.randomUUID();
+      if (!audio.uint8Array.length) throw new Error("Empty audio");
+      await storage.put(id, audio.uint8Array);
+      const { userId, name, seconds, instrumental } = body;
+      return await saveSong({ id, userId, name, seconds, instrumental });
     } catch (error) {
-      const message = generationError(error);
+      const message = saving
+        ? "Could not save your song. Check your library before retrying."
+        : generationError(error);
       metadata.set("songError", message);
       throw new Error(message);
     }

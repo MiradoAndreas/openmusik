@@ -20,15 +20,35 @@ worker environment. Deploy the worker separately with `npx trigger.dev@latest de
 characters), `instrumental` (boolean), and `seconds` (15, 30, 60, 120,
 or 180). It returns HTTP 202 with the run ID and a run-scoped read token,
 or a JSON error. The browser subscribes to `create-song` via Trigger.dev
-Realtime and turns its base64 output into a playable MP3. Prompts and
-audio are part of the Trigger.dev run record. The 10 MB output limit
-allows about 7.5 MB of raw MP3 data. Custom lyrics are part
-of the prompt, so exact wording is not guaranteed. Download results
-before leaving the page.
+Realtime. The worker uploads the MP3 to the private Railway songs bucket,
+then records its UUID, Clerk owner, name, duration and instrumental flag in
+Postgres. Trigger returns only the UUID and name. Custom lyrics are included
+in the prompt sent to Trigger and the model.
+
+Signed-in users can reopen Create or Library to retrieve their songs.
+`GET /api/songs` lists the current user's tracks and `GET /api/songs/[id]`
+streams the matching private MP3 with byte-range support. Object keys use
+`songs/<uuid>.mp3`. No expiring URL is stored.
+
+### Railway and Trigger.dev configuration
+
+Set these server-only variables on both the app and the worker. Copy the
+seven values from the ignored `.env.local` to Trigger.dev before deploying.
+Local development shares production storage. Use the public TCP proxy URL
+for local and Trigger, and the private Postgres hostname on Railway.
+
+- `DATABASE_URL` uses the restricted `openmusik_songs` login.
+- `DATABASE_CA_BASE64` is the database's PEM root certificate encoded in base64.
+  Update it if the Railway database CA rotates.
+- `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID` and
+  `S3_SECRET_ACCESS_KEY` come from Railway bucket credentials.
+
+The schema in `db/songs.sql` has already been applied. For a new database,
+create the login first, then run the SQL as the database owner.
+Deploy the app and worker together since the task payload and result changed.
 
 Each submit sends one Eleven Music v2.5 request with SDK retries disabled.
 The displayed estimate uses $0.0025 per second. Check current Gateway
 pricing and available credits before generating. Stopping the browser
-subscription leaves the task running and does not prevent billing. Protect the deployment or add user
-authentication and usage limits before public release. The route uses
+subscription leaves the task running and does not prevent billing. Clerk authentication is required. The route uses
 the project's shared Gateway allowance and has no per-user quota.

@@ -1,3 +1,4 @@
+import { SavedSongs } from "./saved-songs";
 import Link from "next/link";
 import {
   AudioLines,
@@ -139,6 +140,7 @@ export function Songs({
         <Action label="Filters" icon={SlidersHorizontal} />
         <Action label="Liked" icon={Heart} />
       </div>
+      {library && <SavedSongs />}
       {tracks.map((name, id) =>
         busy && id < 2 ? (
           <Link href="/retry" className="song" key={id}>
