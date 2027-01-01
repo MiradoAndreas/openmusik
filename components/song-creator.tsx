@@ -7,6 +7,8 @@ import {
   Music2,
   Sparkles,
 } from "lucide-react";
+import { useRealtimeRun } from "@trigger.dev/react-hooks";
+import type { createSong } from "@/src/trigger/create-song";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
@@ -37,6 +39,44 @@ const sounds = [
   ],
 ];
 
+type SongRun = { id: string; publicAccessToken: string; name: string };
+
+function SongProgress({
+  job,
+  finish,
+}: {
+  job: SongRun;
+  finish: (result: Blob | string) => void;
+}) {
+  const { run, error } = useRealtimeRun<typeof createSong>(job.id, {
+    accessToken: job.publicAccessToken,
+    onComplete(completed) {
+      if (completed.status !== "COMPLETED" || !completed.output?.mp3) {
+        const message = completed.metadata?.songError;
+        finish(
+          typeof message === "string"
+            ? message
+            : "Generation failed. Check Gateway usage before retrying.",
+        );
+        return;
+      }
+      const binary = atob(completed.output.mp3);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      finish(new Blob([bytes], { type: "audio/mpeg" }));
+    },
+  });
+
+  useEffect(() => {
+    if (error)
+      finish("Lost connection to Trigger.dev. Your song may still be generating.");
+  }, [error, finish]);
+
+  return run?.status === "EXECUTING"
+    ? "Composing your song."
+    : "Waiting for your song.";
+}
+
 export function SongCreator({ custom = false }: { custom?: boolean }) {
   const [prompt, setPrompt] = useState("");
   const [lyrics, setLyrics] = useState("");
@@ -44,6 +84,7 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
   const [instrumental, setInstrumental] = useState(false);
   const [useLyrics, setUseLyrics] = useState(custom);
   const [seconds, setSeconds] = useState(30);
+  const [job, setJob] = useState<SongRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [songs, setSongs] = useState<{ name: string; url: string }[]>([]);
@@ -80,33 +121,36 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
         signal: controller.signal,
         body: JSON.stringify({ prompt: text, seconds, instrumental }),
       });
-      if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        setError(
-          data?.error ||
-            "Generation failed. Check Gateway usage before retrying.",
-        );
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok || !data.id || !data.publicAccessToken) {
+        finish(data.error || "Could not start song generation.");
         return;
       }
-      const audio = await response.blob();
-      if (!audio.size || !audio.type.startsWith("audio/")) throw new Error();
-      if (controller.signal.aborted) return;
-      const url = URL.createObjectURL(audio);
-      urls.current.push(url);
-      setSongs((previous) => [
-        { url, name: title.trim() || prompt.trim().slice(0, 52) },
-        ...previous,
-      ]);
+      setJob({ ...data, name: title.trim() || prompt.trim().slice(0, 52) });
     } catch {
-      setError(
-        controller.signal.aborted
-          ? "Stopped waiting. The provider may still charge for this request."
-          : "Audio unavailable. Check Gateway usage before retrying.",
-      );
-    } finally {
-      request.current = null;
-      setBusy(false);
+      if (!controller.signal.aborted)
+        finish("Could not connect. Check Trigger.dev before retrying.");
     }
+  }
+
+  function finish(result: Blob | string) {
+    if (!request.current) return;
+    request.current = null;
+    if (typeof result === "string") {
+      setError(result);
+    } else if (job) {
+      const url = URL.createObjectURL(result);
+      urls.current.push(url);
+      setSongs((previous) => [{ url, name: job.name }, ...previous]);
+    }
+    setJob(null);
+    setBusy(false);
+  }
+
+  function stopWaiting() {
+    request.current?.abort();
+    finish("Stopped waiting. The provider may still charge for this request.");
   }
   return (
     <section className="wide creator">
@@ -215,8 +259,15 @@ export function SongCreator({ custom = false }: { custom?: boolean }) {
       </form>
       {busy && (
         <header role="status">
-          <span>Composing your song. Keep this page open.</span>
-          <Button variant="secondary" onClick={() => request.current?.abort()}>
+          <span>
+            {job ? (
+              <SongProgress key={job.id} job={job} finish={finish} />
+            ) : (
+              "Submitting your song."
+            )}{" "}
+            Keep this page open.
+          </span>
+          <Button variant="secondary" onClick={stopWaiting}>
             Stop waiting
           </Button>
         </header>
