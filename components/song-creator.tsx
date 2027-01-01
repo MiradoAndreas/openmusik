@@ -380,7 +380,8 @@ function Editor({ custom, home }: { custom: boolean; home: boolean }) {
                     />
                   </ToolDialog>
                 </header>
-                <Textarea
+                <textarea
+                  className="lyrics-input"
                   aria-label="Lyrics"
                   maxLength={2000}
                   placeholder="Enter original lyrics"

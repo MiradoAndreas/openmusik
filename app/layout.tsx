@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { shadcn } from "@clerk/ui/themes";
 import "@fontsource-variable/inter/index.css";
 import "./globals.css";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -12,7 +13,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
       <body>
-        <ClerkProvider>
+        <ClerkProvider
+          appearance={{
+            theme: shadcn,
+            variables: {
+              fontFamily: "var(--font-sans)",
+              borderRadius: "var(--radius)",
+            },
+          }}
+        >
           <div className="app-shell">
             <Playback>
               <ScrollArea className="navigation-scroll">

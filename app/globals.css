@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@clerk/ui/themes/shadcn.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -791,18 +792,33 @@ meter::-webkit-meter-optimum-value {
   margin-top: 12px;
   background: none;
 }
-.lyrics {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 28px;
-}
-.lyrics textarea {
-  height: 410px;
+.composer .lyrics-input,
+.overlay .lyrics-input {
+  width: 100%;
+  min-width: 0;
+  resize: none;
+  font: inherit;
   font-size: 16px;
-  line-height: 2;
+  line-height: 1.65;
+  caret-color: var(--hot);
+  scrollbar-width: thin;
+  scrollbar-color: var(--secondary) transparent;
+  overscroll-behavior: contain;
 }
-.lyrics header {
-  margin: 24px 0;
+.composer .lyrics-input {
+  outline: none;
+  padding-right: 8px;
+}
+.overlay .lyrics-input {
+  height: clamp(180px, 48dvh, 480px);
+  border: 1px solid var(--border);
+  outline: none;
+}
+.overlay .lyrics-input:focus {
+  border-color: var(--ring);
+}
+.overlay[data-screen="Lyrics editor"] .dialog-body {
+  gap: 16px;
 }
 @media (max-width: 1250px) {
   .song .row:last-child {
@@ -984,13 +1000,6 @@ meter::-webkit-meter-optimum-value {
   }
   .song {
     min-height: 72px;
-  }
-  .lyrics {
-    grid-template-columns: 1fr;
-  }
-  .lyrics textarea {
-    height: 265px;
-    font-size: 14px;
   }
   .studio > header > .row,
   .overlay .row,
@@ -1229,12 +1238,6 @@ details button .cover {
 }
 .overlay input[type="file"] {
   height: auto;
-}
-.overlay .lyrics {
-  gap: 24px;
-}
-.overlay .lyrics textarea {
-  line-height: 1.7;
 }
 .composer .prompt .row {
   justify-content: space-between;
@@ -1524,5 +1527,91 @@ details button .cover {
   }
   .workspace-picker > span {
     display: none;
+  }
+}
+
+@keyframes drawer-exit {
+  to { translate: 0 100%; }
+}
+
+@keyframes drawer-slide {
+  from { translate: 0 100%; }
+  to { translate: 0 0; }
+}
+
+@media (max-width: 700px) {
+  [data-slot="dialog-content"].overlay,
+  .cl-modalBackdrop > .cl-modalContent {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: 24px 24px 0 0;
+    translate: none;
+    animation: drawer-slide 220ms ease-out;
+  }
+
+  [data-slot="dialog-content"].overlay {
+    inset: auto 0 0;
+    overflow: hidden;
+  }
+
+  [data-slot="dialog-content"][data-state="closed"] {
+    animation: drawer-exit 160ms ease-in;
+  }
+
+  .dialog-body {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+
+  .overlay [data-slot="dialog-title"] {
+    padding-inline-end: 40px;
+  }
+
+  .cl-modalBackdrop {
+    align-items: flex-end;
+  }
+
+  .cl-modalBackdrop > .cl-modalContent {
+    max-height: 92dvh;
+    overflow: auto;
+    background: var(--card);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .cl-modalContent > .cl-rootBox,
+  .cl-modalContent > .cl-rootBox > .cl-cardBox,
+  .cl-modalContent > .cl-cardBox {
+    min-width: 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .cl-modalBackdrop > .cl-modalContent:has(.cl-createOrganization-root) {
+    height: auto;
+    min-height: 0;
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+
+  .cl-drawerRoot > .cl-drawerContent {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    height: 92%;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    /* Clerk applies its horizontal transition inline. */
+    transform: none !important;
+    animation: drawer-slide 220ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="dialog-content"].overlay,
+    .cl-modalBackdrop > .cl-modalContent,
+    .cl-drawerRoot > .cl-drawerContent {
+      animation: none;
+    }
   }
 }

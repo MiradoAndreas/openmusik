@@ -1,4 +1,5 @@
 "use client";
+import { NameDialog } from "./tool-dialog";
 import { ScrollArea } from "./ui/scroll-area";
 
 import { MusicSelect } from "./music-select";
@@ -94,6 +95,7 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
       </Button>
     );
   }
+  const [renaming, setRenaming] = useState<SavedSong | null>(null);
   function actions(s: SavedSong) {
     return (
       <DropdownMenu>
@@ -106,17 +108,12 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
             <Ellipsis />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-52 rounded-xl p-1.5">
           <DropdownMenuItem onSelect={() => enqueue(s)}>
             <ListPlus />
             Add to play queue
           </DropdownMenuItem>
-          <DropdownMenuItem
-            onSelect={() => {
-              const name = window.prompt("Rename", s.name)?.trim();
-              if (name) void edit(s.id, { name });
-            }}
-          >
+          <DropdownMenuItem onSelect={() => setRenaming(s)}>
             <Pencil />
             Rename
           </DropdownMenuItem>
@@ -267,6 +264,15 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   if (workspace && !space) return tools;
   const list = (
     <section className={library ? "songs" : "min-w-0"}>
+      {renaming && (
+        <NameDialog
+          title="Rename"
+          initialName={renaming.name}
+          action="Rename"
+          onSave={(name) => void edit(renaming.id, { name })}
+          onClose={() => setRenaming(null)}
+        />
+      )}
       {workspace && tools}
       {trash ? (
         <>

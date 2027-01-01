@@ -6,7 +6,7 @@ export default async function Billing() {
   if (!orgId) return null;
   return (
     <section className="wide">
-      <h1>Team billing</h1>
+      <h1 className="pb-6">Team billing</h1>
       <PricingTable for="organization" />
     </section>
   );

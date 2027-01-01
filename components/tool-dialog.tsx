@@ -2,6 +2,7 @@
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
 import { Art } from "./shared";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import type { ReactNode } from "react";
 
@@ -36,6 +37,44 @@ export function ToolDialog({
         {children}
       </DialogContent>
     </Dialog>
+  );
+}
+
+export function NameDialog({
+  title,
+  initialName,
+  action,
+  onSave,
+  onClose,
+}: {
+  title: string;
+  initialName: string;
+  action: string;
+  onSave: (name: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <ToolDialog
+      title={title}
+      label={null}
+      open
+      onOpenChange={(open) => { if (!open) onClose(); }}
+    >
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const name = String(new FormData(event.currentTarget).get("name")).trim();
+          if (!name) return;
+          onSave(name);
+          onClose();
+        }}
+      >
+        <Input name="name" aria-label={title} defaultValue={initialName} required />
+        <Button type="submit">{action}</Button>
+      </form>
+    </ToolDialog>
   );
 }
 
