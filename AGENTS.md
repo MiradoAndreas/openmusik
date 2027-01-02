@@ -34,6 +34,13 @@ For broad or vague requests, choose the matching blocks below and load their ski
 - Durable execution, background jobs, and agent sessions — Trigger.dev
 - AI tooling and model providers — AI SDK (via AI Gateway)
 
+### Studio
+
+- Timeline, audio tracks, clips, and waveform editing — DawCore (`@dawcore/react`)
+- Playback, audio processing, and basic effects — Tone.js via DawCore’s `useToneAdapter`
+- Stem separation (vocals, drums, bass, and other instruments) — Demucs via `lib/audio.ts`
+- MIDI tracks — `@dawcore/midi`. Audio-to-MIDI transcription — Basic Pitch via `lib/audio.ts`
+
 ## UI and test data
 
 For every UI addition or change, first find a Suno reference in Mobbin, then design the screen in pen.dev in OpenMusik.pen, then implement it with shadcn. Never code UI before the design. Map changes to both references in the PR.
