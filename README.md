@@ -43,7 +43,7 @@ for local and Trigger, and the private Postgres hostname on Railway.
 - `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID` and
   `S3_SECRET_ACCESS_KEY` come from Railway bucket credentials.
 
-The schema in `db/songs.sql` has already been applied. For a new database,
+The schema in `db/songs.sql` and `db/projects.sql` has already been applied. For a new database,
 create the login first, then run the SQL as the database owner.
 Deploy the app and worker together since the task payload and result changed.
 
@@ -73,6 +73,7 @@ server also needs Python 3.11 and the separator model. On Linux CPU use
 ```sh
 uv venv .venv --python 3.11
 uv pip install --python .venv/bin/python -r scripts/requirements.txt
+uv pip install --python .venv/bin/python --no-deps basic-pitch==0.4.0
 .venv/bin/python -c 'from demucs.pretrained import get_model; get_model("htdemucs_6s")'
 ```
 
@@ -133,3 +134,42 @@ the same 20% markup rounded up to whole credits, reserving 12 per request.
 
 Run all tests including FFmpeg and database integration with
 `TEST_AUDIO=1 TEST_LEDGER=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run`.
+
+### Studio workspace
+
+Open /studio to resume the latest project. Choose New Project for a blank
+arrangement or Open in Studio to start from a saved song.
+Use Add new track to load local audio or MIDI, or pick a saved song from
+Library to layer it into the arrangement. Set the project name for the WAV
+filename. Select a clip header and seek inside it to split. Drag the header
+to move the clip or its edges to trim. Echo affects the master mix.
+Wait for Saved before leaving. Studio stores arrangement edits in Railway
+Postgres for the active Clerk organization. Imported audio (up to 30 MB per
+file) lives in the private Railway bucket. MIDI notes are stored in the
+project. Library tracks reference the original songs and require those songs
+to remain available. Stale writes are rejected if another tab saves first.
+Run `TEST_PROJECTS=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run app/api/projects/route.test.ts`
+to check both storage services.
+
+The [Suno creation and playback reference](https://mobbin.com/explore/flows/3e982415-d814-4251-946e-2c6c502a75da)
+and the supplied Suno Studio screenshot inform OpenMusik.pen → Studio MVP →
+jFOhe. The top transport, left track column and timeline map to
+components/arrangement.tsx. Studio hides site navigation and pauses the
+global player. The Library menu replaces a permanent side panel.
+
+AI actions are intentionally absent. The existing Demucs and Basic Pitch
+server handlers remain available for other workflows. Install Basic Pitch
+separately as shown above for ONNX inference without TensorFlow.
+Run `TEST_AUDIO=1 TEST_STUDIO=1 npm test` after caching the Demucs model.
+Recording, video, automation and tempo warping are omitted because this
+editor only supports importing and arranging existing clips. Billing and preview
+controls from Suno are specific to its subscription workflow.
+
+The project title opens the menu in OpenMusik.pen frame x8742D. New Project
+opens the searchable song picker in PRTyx. Both use the supplied Suno
+references and the [Suno browsing screen](https://mobbin.com/screens/0975dbab-db13-4b7a-a788-4ffa1eb956dc).
+Open Project maps to frame iwth6 in components/studio-projects.tsx.
+Open and Duplicate retain tracks, mixer values, timing and echo across
+sessions. Switching projects starts fresh undo history. Share Project
+is omitted until external access permissions are defined. Model labels, comments
+and vote counts are absent because the song library does not supply them.

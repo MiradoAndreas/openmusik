@@ -66,3 +66,41 @@ it.runIf(process.env.TEST_AUDIO === "1")(
   },
   15000,
 );
+
+it.runIf(process.env.TEST_STUDIO === "1")(
+  "renders four aligned Demucs tracks and transcribes a reference tone with Basic Pitch",
+  async () => {
+    const { unzipSync } = await import("fflate");
+    const { createRequire } = await import("node:module");
+    const { parseMidiFile }: typeof import("@dawcore/midi") = createRequire(
+      import.meta.url,
+    )("@dawcore/midi");
+    const source = execFileSync("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=5",
+      "-ac",
+      "2",
+      "-f",
+      "mp3",
+      "pipe:1",
+    ]);
+    const stems = unzipSync(await renderAudio(source, "4"));
+    expect(Object.keys(stems).sort()).toEqual([
+      "Bass.wav",
+      "Drums.wav",
+      "Other.wav",
+      "Vocals.wav",
+    ]);
+    const sizes = Object.values(stems).map((wav) => wav.length);
+    expect(new Set(sizes).size).toBe(1);
+    expect(sizes[0]).toBeGreaterThan(400000);
+    const midi = await renderAudio(source, "midi");
+    const parsed = parseMidiFile(new Uint8Array(midi).buffer);
+    expect(parsed.tracks.some((track) => track.notes.length > 0)).toBe(true);
+  },
+  180000,
+);
