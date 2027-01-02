@@ -179,6 +179,16 @@ type Project = {
   musicalTime?: MusicalTime;
   echo?: boolean;
 };
+type Summary = Pick<Project, "id" | "name">;
+
+async function loadProject(id: string, orgId: string): Promise<Project> {
+  const response = await fetch("/api/projects?id=" + encodeURIComponent(id));
+  if (!response.ok) throw Error();
+  const result = await response.json();
+  if (result.orgId !== orgId) throw Error();
+  return result.project;
+}
+
 function newProject(song?: SavedSong): Project {
   return {
     id: crypto.randomUUID(),
@@ -199,7 +209,7 @@ export default function Arrangement({
   const [session, update] = useState<{
     orgId: string;
     current: Project;
-    others: Project[];
+    others: Summary[];
   } | null>(null);
   const [failed, fail] = useState(false);
   const [grid, setGrid] = useState(true);
@@ -208,12 +218,11 @@ export default function Arrangement({
     async function load() {
       const response = await fetch("/api/projects");
       if (!response.ok) throw Error();
-      const { orgId, projects }: { orgId: string; projects: Project[] } =
+      const { orgId, projects }: { orgId: string; projects: Summary[] } =
         await response.json();
       const selected = new URL(location.href).searchParams.get("project");
-      const current =
-        projects.find((p) => p.id === selected) ??
-        (seed ? newProject(seed) : (projects[0] ?? newProject()));
+      const id = selected || (!seed && projects[0]?.id);
+      const current = id ? await loadProject(id, orgId) : newProject(seed);
       if (active)
         update({
           orgId,
@@ -263,8 +272,8 @@ function Editor({
   orgId: string;
   project: Project;
   songs: SavedSong[];
-  others: Project[];
-  change: (current: Project, others: Project[]) => void;
+  others: Summary[];
+  change: (current: Project, others: Summary[]) => void;
   grid: boolean;
   setGrid: (value: boolean) => void;
 }) {
@@ -312,7 +321,12 @@ function Editor({
     if (status === "Saved")
       history.replaceState(null, "", "/studio?project=" + project.id);
   }, [status, project.id]);
+  const dirty = useRef(!project.revision);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function save(data: Project) {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    dirty.current = true;
     const task = queue.current.then(async () => {
       setStatus("Saving…");
       try {
@@ -336,7 +350,10 @@ function Editor({
         }
         if (!response.ok) throw Error();
         revision.current = (await response.json()).revision;
-        if (queue.current === task) setStatus("Saved");
+        if (queue.current === task && timer.current === undefined) {
+          dirty.current = false;
+          setStatus("Saved");
+        }
         return true;
       } catch {
         setStatus("Save failed. Edit again to retry.");
@@ -350,18 +367,18 @@ function Editor({
     save(data ?? snapshot()),
   );
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = arrangement.subscribe(({ type }) => {
       if (type === "load" || type === "recompute") return;
-      clearTimeout(timer);
+      clearTimeout(timer.current);
       if (type === "mixer") {
         setStatus("Saving…");
-        timer = setTimeout(() => void saveLatest(), 250);
+        dirty.current = true;
+        timer.current = setTimeout(() => void saveLatest(), 250);
       } else void saveLatest();
     });
     return () => {
       unsubscribe();
-      clearTimeout(timer);
+      clearTimeout(timer.current);
     };
   }, [arrangement]);
   const last = useRef({ name: project.name, echo: !!project.echo });
@@ -380,24 +397,72 @@ function Editor({
     }
   }, [name, echo, project]);
   useEffect(() => {
-    if (status === "Saved" || !status) return;
     function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
+      if (dirty.current || importing) event.preventDefault();
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [status]);
-  async function select(next: Project) {
+  }, [importing]);
+
+  function guardExit(event: { preventDefault: () => void }) {
+    if (
+      (dirty.current || importing) &&
+      !window.confirm("Leave Studio and discard unsaved changes?")
+    )
+      event.preventDefault();
+  }
+
+  async function select(next: Project | Summary) {
     if (switching || importing) return;
     switchProject(true);
-    const current = snapshot();
-    if (status === "Saved" || (await save(current)))
-      change(next, [
-        { ...current, revision: revision.current },
-        ...others.filter((p) => p.id !== next.id),
-      ]);
-    else switchProject(false);
+    try {
+      const target =
+        "tracks" in next ? next : await loadProject(next.id, orgId);
+      if (dirty.current && !(await save(snapshot()))) return;
+      if (!dirty.current)
+        change(
+          target,
+          [
+            { id: project.id, name },
+            ...others.filter((p) => p.id !== target.id),
+          ].slice(0, 99),
+        );
+    } catch {
+      report("Could not load project. Try again.");
+    } finally {
+      switchProject(false);
+    }
   }
+
+  // Keep sources reachable by this editor's undo/redo history leased until unmount.
+  const historyAudio = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = historyAudio.current;
+    for (const track of project.tracks)
+      for (const clip of track.clips) {
+        if (
+          "src" in clip &&
+          typeof clip.src === "string" &&
+          clip.src.startsWith("/api/projects/audio?id=")
+        )
+          ids.add(clip.src.split("=")[1]);
+      }
+    const renew = () => {
+      const all = [...ids];
+      for (let i = 0; i < all.length; i += 100) {
+        void fetch("/api/projects/audio", {
+          method: "PATCH",
+          headers: {
+            "x-organization": orgId,
+            "x-imports": all.slice(i, i + 100).join(","),
+          },
+        }).catch(() => {});
+      }
+    };
+    renew();
+    const interval = setInterval(renew, 12 * 60 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, [project, orgId]);
   async function importTrack(source: File) {
     setImporting(true);
     report("");
@@ -422,9 +487,11 @@ function Editor({
           );
           return;
         }
+        const { src } = await uploaded.json();
+        historyAudio.current.add(src.split("=")[1]);
         arrangement.addTrack(
           audioTrack({
-            src: (await uploaded.json()).src,
+            src,
             name: source.name.replace(/\.[^.]+$/, ""),
           }),
           { undoable: true },
@@ -469,6 +536,7 @@ function Editor({
         >
           <div className="studio-bar">
             <Link
+              onNavigate={guardExit}
               href="/"
               className="flex items-center gap-2 text-lg font-bold"
               aria-label="OpenMusik"
@@ -522,7 +590,9 @@ function Editor({
                   </DropdownMenuItem>
                 ))}
                 <DropdownMenuItem asChild>
-                  <Link href="/library">Open library</Link>
+                  <Link onNavigate={guardExit} href="/library">
+                    Open library
+                  </Link>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
