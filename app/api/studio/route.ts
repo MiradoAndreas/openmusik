@@ -68,7 +68,14 @@ export async function POST(req: Request) {
         }),
       );
     }
-    if (mode !== "wav" && mode !== "mp3" && mode !== "2" && mode !== "6")
+    if (
+      mode !== "wav" &&
+      mode !== "mp3" &&
+      mode !== "2" &&
+      mode !== "4" &&
+      mode !== "6" &&
+      mode !== "midi"
+    )
       return new Response(null, { status: 400 });
     const result = await renderAudio(audio, mode);
     return new Response(new Blob([new Uint8Array(result)]), {
@@ -78,7 +85,9 @@ export async function POST(req: Request) {
             ? "audio/wav"
             : mode === "mp3"
               ? "audio/mpeg"
-              : "application/zip",
+              : mode === "midi"
+                ? "audio/midi"
+                : "application/zip",
       },
     });
   } catch {

@@ -8,7 +8,7 @@ const run = promisify(execFile);
 
 export async function renderAudio(
   bytes: Uint8Array,
-  mode: "wav" | "mp3" | "2" | "6",
+  mode: "wav" | "mp3" | "2" | "4" | "6" | "midi",
   edit?: { take: Uint8Array; from: number; to: number; extend: boolean },
   drums?: Uint8Array,
 ) {
@@ -16,12 +16,18 @@ export async function renderAudio(
   const path = (name: string) => join(cwd, name);
   try {
     await writeFile(path("source.mp3"), bytes);
-    if (mode === "2" || mode === "6") {
+    if (mode === "2" || mode === "4" || mode === "6" || mode === "midi") {
       await run(
         process.env.DEMUCS_PYTHON || join(process.cwd(), ".venv/bin/python"),
-        [join(process.cwd(), "scripts/separate.py"), mode],
+        [
+          mode === "midi"
+            ? join(process.cwd(), "scripts/transcribe.py")
+            : join(process.cwd(), "scripts/separate.py"),
+          mode,
+        ],
         { cwd, timeout: 900000 },
       );
+      if (mode === "midi") return await readFile(path("notes.mid"));
       const files: Record<string, Uint8Array> = {};
       for (const name of await readdir(cwd))
         if (name.endsWith(".wav")) files[name] = await readFile(path(name));

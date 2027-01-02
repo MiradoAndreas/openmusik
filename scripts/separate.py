@@ -17,6 +17,9 @@ parts = dict(zip(model.sources, stems))
 vocals = parts["vocals"]
 if sys.argv[1] == "2":
     tracks = {"Vocals": vocals, "Instrumental": audio-vocals}
+elif sys.argv[1] == "4":
+    tracks = {"Vocals": vocals, "Drums": parts["drums"], "Bass": parts["bass"],
+              "Other": parts["other"] + parts["guitar"] + parts["piano"]}
 else:
     center = vocals.mean(0, keepdim=True).expand_as(vocals)
     tracks = {"Lead vocal": center, "Backing vocals": vocals-center,

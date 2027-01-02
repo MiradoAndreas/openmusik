@@ -1,4 +1,6 @@
 "use client";
+import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { flushSync } from "react-dom";
 import { ScrollArea } from "./ui/scroll-area";
 
@@ -196,6 +198,10 @@ function Player({ children }: { children: React.ReactNode }) {
   const tracks = preview && recent ? [recent] : items;
   const [error, report] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
+  const inStudio = usePathname() === "/studio";
+  useEffect(() => {
+    if (inStudio) audio.current?.pause();
+  }, [inStudio]);
   // At the end, wait at the next slot but keep the last song available for replay.
   const [cursor, choose] = useState(0);
   const index = Math.min(cursor, tracks.length - 1);
@@ -260,7 +266,7 @@ function Player({ children }: { children: React.ReactNode }) {
         </RecentContext.Provider>
       </PlaybackContext.Provider>
       {current && (
-        <footer className="min-h-[84px]">
+        <footer hidden={inStudio} className="min-h-[84px]">
           <div className="row min-w-0">
             <Art id={index % 7} />
             <div className="truncate">

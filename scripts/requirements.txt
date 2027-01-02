@@ -4,3 +4,8 @@ torchaudio==2.6.0+cpu
 demucs==4.1.0
 numpy==2.4.6
 soundfile==0.14.0
+onnxruntime==1.32.0
+pretty-midi==0.2.11.post0
+librosa==0.11.0
+resampy==0.4.3
+mir-eval==0.8.2

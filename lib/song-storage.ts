@@ -11,7 +11,7 @@ export function required(name: string) {
   return value;
 }
 
-export function songStorage() {
+export function songStorage(projectOrg?: string) {
   const client = new S3Client({
     region: required("S3_REGION"),
     endpoint: required("S3_ENDPOINT"),
@@ -22,7 +22,10 @@ export function songStorage() {
     requestChecksumCalculation: "WHEN_REQUIRED",
   });
   const bucket = required("S3_BUCKET");
-  const object = (id: string) => ({ Bucket: bucket, Key: `songs/${id}.mp3` });
+  const object = (id: string) => ({
+    Bucket: bucket,
+    Key: projectOrg ? `projects/${projectOrg}/${id}` : `songs/${id}.mp3`,
+  });
   return {
     remove(id: string) {
       return client.send(new DeleteObjectCommand(object(id)));
@@ -32,7 +35,7 @@ export function songStorage() {
         new PutObjectCommand({
           ...object(id),
           Body: audio,
-          ContentType: "audio/mpeg",
+          ContentType: projectOrg ? "application/octet-stream" : "audio/mpeg",
         }),
       );
     },

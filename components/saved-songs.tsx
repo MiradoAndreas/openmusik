@@ -190,47 +190,12 @@ function History({ screen, selected, latest, busy, reuse }: Props) {
   }
   if (screen === "studio") {
     const available = songs.filter((song) => !song.trashed);
-    const current =
-      available.find((song) => song.id === (studio || selected)) ??
-      available[0];
+    const current = available.find((song) => song.id === (studio || selected));
     if (failed)
       return <p role="alert">Could not load Studio. Refresh to retry.</p>;
     if (!loaded) return <p>Loading Studio…</p>;
-    if (!current)
-      return (
-        <h2>
-          Studio · <Link href="/">Create your first song</Link>
-        </h2>
-      );
     return (
-      <section className="grid gap-5 min-w-0">
-        <Studio
-          selector={
-            <div className="row">
-              <Art />{" "}
-              <MusicSelect
-                label="Studio song"
-                value={current.id}
-                onChange={openStudio}
-                options={available.map((song) => ({
-                  value: song.id,
-                  label: song.name,
-                }))}
-              />
-            </div>
-          }
-          share={
-            <Share
-              song={current}
-              change={(change) => edit(current.id, change)}
-            />
-          }
-          key={current.id}
-          song={current}
-          versions={available.filter((song) => song.family === current.family)}
-          refresh={() => refresh((n) => n + 1)}
-        />
-      </section>
+      <Studio key={current?.id ?? "empty"} song={current} songs={available} />
     );
   }
   const visible = songs
